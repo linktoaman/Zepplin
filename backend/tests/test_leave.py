@@ -213,7 +213,11 @@ def test_submit_valid_dates_and_reject_invalid_fields(tmp_path: Path) -> None:
     run(scenario())
 
 
-@pytest.mark.parametrize("postgres", [False, True], ids=["sqlite", "postgres"])
+@pytest.mark.parametrize(
+    "postgres",
+    [False, True] if getenv("ZEPPLIN_TEST_POSTGRES_URL") else [False],
+    ids=lambda postgres: "postgres" if postgres else "sqlite",
+)
 def test_terminal_transition_wins_once_and_keeps_scope(
     tmp_path: Path, postgres: bool,
 ) -> None:

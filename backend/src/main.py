@@ -18,9 +18,10 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.convertors import Convertor, register_url_convertor
 from starlette.exceptions import HTTPException
 
-from backend.api import accounts, auth
+from backend.api import accounts, auth, requests
 from backend.db.connection import DatabaseSettings, create_database_engine
 from backend.services.accounts import AccountError
+from backend.services.leave import LeaveError
 from backend.services.sessions import AuthSettings
 
 DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend/dist"
@@ -99,6 +100,8 @@ def create_app(
     app.state.auth_settings = authentication_settings or AuthSettings()
     app.include_router(auth.router)
     app.include_router(accounts.router)
+    app.include_router(requests.router)
+    app.add_exception_handler(LeaveError, requests.handle_leave_error)
 
     @app.middleware("http")
     async def private_response_headers(request: Request, call_next):

@@ -23,8 +23,9 @@ from pydantic import (
     ValidationInfo,
     field_validator,
 )
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings
-from sqlalchemy import func, insert, literal, select, update
+from sqlalchemy import Select, func, insert, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
@@ -70,7 +71,9 @@ class LeaveSubmission(BaseModel):
         """Allow one day or an inclusive range in chronological order."""
         start_date = info.data.get("start_date")
         if start_date is not None and value < start_date:
-            raise ValueError("End date cannot be before start date.")
+            raise PydanticCustomError(
+                "leave_date_order", "End date must be on or after start date.",
+            )
         return value
 
     @field_validator("note")
@@ -137,6 +140,24 @@ class LeaveRequest(BaseModel):
         return value
 
 
+class EmployeeRequestSummary(BaseModel):
+    """Represent the employee-facing fields shared by list and detail."""
+
+    id: UUID
+    leave_type_id: UUID
+    leave_type_label: str
+    start_date: date
+    end_date: date
+    status: LeaveStatus
+
+
+class EmployeeRequestDetail(EmployeeRequestSummary):
+    """Include the note and origin for an owned request."""
+
+    note: str | None
+    source: Literal["native", "legacy"]
+
+
 class LeaveError(Exception):
     """Carry safe failure details for translation by an API caller."""
 
@@ -160,6 +181,48 @@ async def list_active_leave_types(factory: SessionFactory) -> list[LeaveType]:
         return [LeaveType.model_validate(row) for row in result.mappings()]
 
 
+def _employee_requests(employee_id: UUID) -> Select:
+    columns = leave_requests.c
+    catalog = leave_types.c
+    return select(
+        columns.id, columns.start_date, columns.end_date, columns.status,
+        columns.leave_type_id, catalog.label.label("leave_type_label"),
+    ).join_from(
+        leave_requests, leave_types, columns.leave_type_id == catalog.id,
+    ).where(columns.employee_id == employee_id)
+
+
+async def list_employee_requests(
+    factory: SessionFactory, employee_id: UUID,
+) -> list[EmployeeRequestSummary]:
+    """Read the employee's summaries in descending creation and ID order."""
+    columns = leave_requests.c
+    statement = _employee_requests(employee_id).order_by(
+        columns.created_at.desc(), columns.id.desc(),
+    )
+    async with factory() as session:
+        result = await session.execute(statement)
+        return [
+            EmployeeRequestSummary.model_validate(row)
+            for row in result.mappings()
+        ]
+
+
+async def get_employee_request(
+    session: AsyncSession, employee_id: UUID, request_id: UUID,
+) -> EmployeeRequestDetail:
+    """Read details without distinguishing missing and non-owned IDs."""
+    columns = leave_requests.c
+    statement = _employee_requests(employee_id).add_columns(
+        columns.note, columns.source,
+    ).where(columns.id == request_id)
+    result = await session.execute(statement)
+    row = result.mappings().one_or_none()
+    if row is None:
+        raise LeaveError(404, "not_found", "Request is unavailable.")
+    return EmployeeRequestDetail.model_validate(row)
+
+
 async def _audit(
     session: AsyncSession, actor: Account, action: str, request_id: UUID,
 ) -> None:
@@ -173,6 +236,14 @@ async def submit_leave(
     factory: SessionFactory, actor: Account, data: LeaveSubmission,
 ) -> LeaveRequest:
     """Submit native Pending leave for an authenticated employee."""
+    async with factory.begin() as session:
+        return await stage_leave_submission(session, actor, data)
+
+
+async def stage_leave_submission(
+    session: AsyncSession, actor: Account, data: LeaveSubmission,
+) -> LeaveRequest:
+    """Insert and audit a submission in the caller's transaction."""
     if not actor.active or actor.role != "employee":
         raise LeaveError(403, "forbidden", "Submission is not permitted.")
 
@@ -193,17 +264,16 @@ async def submit_leave(
         values,
     ).returning(leave_requests)
 
-    async with factory.begin() as session:
-        result = await session.execute(statement)
-        row = result.mappings().one_or_none()
-        if row is None:
-            raise LeaveError(
-                422, "validation_error", "Invalid input.",
-                fields={"leave_type_id": "Select an active leave type."},
-            )
-        request = LeaveRequest.model_validate(row)
-        await _audit(session, actor, "leave.submit", request.id)
-        return request
+    result = await session.execute(statement)
+    row = result.mappings().one_or_none()
+    if row is None:
+        raise LeaveError(
+            422, "validation_error", "Invalid input.",
+            fields={"leave_type_id": "Select an active leave type."},
+        )
+    request = LeaveRequest.model_validate(row)
+    await _audit(session, actor, "leave.submit", request.id)
+    return request
 
 
 async def transition_leave(
@@ -211,6 +281,17 @@ async def transition_leave(
     target_status: TerminalStatus,
 ) -> LeaveRequest:
     """Commit an authorized Pending transition with one audit event."""
+    async with factory.begin() as session:
+        return await stage_leave_transition(
+            session, actor, request_id, target_status,
+        )
+
+
+async def stage_leave_transition(
+    session: AsyncSession, actor: Account, request_id: UUID,
+    target_status: TerminalStatus,
+) -> LeaveRequest:
+    """Apply and audit a Pending transition in the caller's transaction."""
     if target_status not in _TRANSITIONS:
         raise LeaveError(422, "validation_error", "Invalid transition.")
     required_role, action = _TRANSITIONS[target_status]
@@ -221,22 +302,21 @@ async def transition_leave(
     scope = [columns.id == request_id]
     if required_role == "employee":
         scope.append(columns.employee_id == actor.id)
-    async with factory.begin() as session:
-        result = await session.execute(
-            update(leave_requests).where(*scope, columns.status == "Pending")
-            .values(status=target_status, updated_at=func.now())
-            .returning(leave_requests),
-        )
-        row = result.mappings().one_or_none()
-        if row is None:
-            exists = await session.scalar(select(columns.id).where(*scope))
-            if exists is None:
-                raise LeaveError(404, "not_found", "Request is unavailable.")
-            raise LeaveError(409, "conflict", "Request is no longer Pending.")
+    result = await session.execute(
+        update(leave_requests).where(*scope, columns.status == "Pending")
+        .values(status=target_status, updated_at=func.now())
+        .returning(leave_requests),
+    )
+    row = result.mappings().one_or_none()
+    if row is None:
+        exists = await session.scalar(select(columns.id).where(*scope))
+        if exists is None:
+            raise LeaveError(404, "not_found", "Request is unavailable.")
+        raise LeaveError(409, "conflict", "Request is no longer Pending.")
 
-        request = LeaveRequest.model_validate(row)
-        await _audit(session, actor, action, request.id)
-        return request
+    request = LeaveRequest.model_validate(row)
+    await _audit(session, actor, action, request.id)
+    return request
 
 
 async def _provision_catalog(settings: LeaveCatalogSettings) -> None:
