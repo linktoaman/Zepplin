@@ -1,0 +1,222 @@
+{
+  "scenario_isolation": "Start each scenario with a fresh state. Seed only the accounts, leave types and requests referenced for its criterion; submission, validation and transition fixtures describe actions or expectations, not additional initial requests.",
+  "accounts": [
+    {
+      "id": "00000000-0000-4000-8001-000000000001",
+      "employee_identifier": "SYNTH-RILEY",
+      "display_name": "Riley Example",
+      "role": "employee",
+      "active": true
+    },
+    {
+      "id": "00000000-0000-4000-8001-000000000002",
+      "employee_identifier": "SYNTH-CASEY",
+      "display_name": "Casey Example",
+      "role": "employee",
+      "active": true
+    }
+  ],
+  "leave_types": [
+    {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual", "active": true},
+    {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal", "active": true}
+  ],
+  "requests": [
+    {
+      "id": "LR-00000000-0000-4000-8001-000000000021",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8001-000000000021",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-05-03", "end_date": "2027-05-03", "status": "Pending"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8001-000000000021",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-05-03", "end_date": "2027-05-03", "status": "Pending",
+        "note": null, "source": "native"
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8001-000000000022",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8001-000000000022",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-05-10", "end_date": "2027-05-12", "status": "Approved"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8001-000000000022",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-05-10", "end_date": "2027-05-12", "status": "Approved",
+        "note": "Family celebration", "source": "native"
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8001-000000000023",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8001-000000000023",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-05-17", "end_date": "2027-05-18", "status": "Declined"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8001-000000000023",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-05-17", "end_date": "2027-05-18", "status": "Declined",
+        "note": "Short break", "source": "legacy"
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8001-000000000024",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8001-000000000024",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-05-24", "end_date": "2027-05-24", "status": "Withdrawn"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8001-000000000024",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-05-24", "end_date": "2027-05-24", "status": "Withdrawn",
+        "note": "Plans changed", "source": "native"
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8001-000000000025",
+      "employee_id": "00000000-0000-4000-8001-000000000002",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8001-000000000025",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-06-07", "end_date": "2027-06-09", "status": "Pending"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8001-000000000025",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-06-07", "end_date": "2027-06-09", "status": "Pending",
+        "note": "Summer break", "source": "native"
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8001-000000000026",
+      "employee_id": "00000000-0000-4000-8001-000000000002",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8001-000000000026",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-12", "status": "Pending"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8001-000000000026",
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-12", "status": "Pending",
+        "note": "Personal appointment", "source": "native"
+      }
+    }
+  ],
+  "submissions": [
+    {
+      "id": "submit-single-day-no-note",
+      "input": {
+        "leave_type_id": "00000000-0000-4000-8001-000000000011",
+        "start_date": "2027-02-08", "end_date": "2027-02-08"
+      },
+      "expected_status": "Pending", "expected_note": null, "expected_source": "native"
+    },
+    {
+      "id": "submit-continuous-range-with-note",
+      "input": {
+        "leave_type_id": "00000000-0000-4000-8001-000000000012",
+        "start_date": "2027-03-15", "end_date": "2027-03-17", "note": "Family visit"
+      },
+      "expected_status": "Pending", "expected_note": "Family visit", "expected_source": "native"
+    },
+    {
+      "id": "submit-corrected-dates",
+      "input": {
+        "leave_type_id": "00000000-0000-4000-8001-000000000011",
+        "start_date": "2027-06-08", "end_date": "2027-06-09", "note": "Summer break"
+      },
+      "expected_status": "Pending", "expected_note": "Summer break", "expected_source": "native",
+      "original_request_id": "LR-00000000-0000-4000-8001-000000000025"
+    }
+  ],
+  "validation_cases": [
+    {
+      "id": "validation-missing-leave-type",
+      "input": {"start_date": "2027-04-12", "end_date": "2027-04-14", "note": "Travel plans"},
+      "fields": {"leave_type_id": "Select a leave type."},
+      "expected_request_count": 0
+    },
+    {
+      "id": "validation-missing-start-date",
+      "input": {
+        "leave_type_id": "00000000-0000-4000-8001-000000000011",
+        "end_date": "2027-04-14", "note": "Travel plans"
+      },
+      "fields": {"start_date": "Enter a start date."},
+      "expected_request_count": 0
+    },
+    {
+      "id": "validation-missing-end-date",
+      "input": {
+        "leave_type_id": "00000000-0000-4000-8001-000000000011",
+        "start_date": "2027-04-12", "note": "Travel plans"
+      },
+      "fields": {"end_date": "Enter an end date."},
+      "expected_request_count": 0
+    },
+    {
+      "id": "validation-reversed-dates",
+      "input": {
+        "leave_type_id": "00000000-0000-4000-8001-000000000011",
+        "start_date": "2027-04-14", "end_date": "2027-04-12", "note": "Travel plans"
+      },
+      "fields": {"end_date": "End date must be on or after start date."},
+      "expected_request_count": 0
+    }
+  ],
+  "withdrawal_cases": [
+    {
+      "id": "withdraw-for-correction",
+      "request_id": "LR-00000000-0000-4000-8001-000000000025",
+      "after_cancel": {"status": "Pending", "in_pending_work_set": true},
+      "after_confirm": {"status": "Withdrawn", "in_pending_work_set": false}
+    },
+    {
+      "id": "withdraw-after-decision",
+      "request_id": "LR-00000000-0000-4000-8001-000000000026",
+      "status_at_confirmation_open": "Pending",
+      "decision_recorded_before_withdrawal": "Approved",
+      "expected_response_status": 409,
+      "expected_error": {"code": "conflict", "message": "Request is no longer Pending."},
+      "refreshed_status": "Approved",
+      "withdrawal_available": false
+    }
+  ],
+  "scenarios": {
+    "FAC-001": [
+      "00000000-0000-4000-8001-000000000001",
+      "00000000-0000-4000-8001-000000000011", "00000000-0000-4000-8001-000000000012",
+      "submit-single-day-no-note", "submit-continuous-range-with-note"
+    ],
+    "FAC-002": [
+      "00000000-0000-4000-8001-000000000001",
+      "00000000-0000-4000-8001-000000000011", "00000000-0000-4000-8001-000000000012",
+      "validation-missing-leave-type", "validation-missing-start-date",
+      "validation-missing-end-date", "validation-reversed-dates"
+    ],
+    "FAC-003": [
+      "00000000-0000-4000-8001-000000000001",
+      "00000000-0000-4000-8001-000000000011", "00000000-0000-4000-8001-000000000012",
+      "LR-00000000-0000-4000-8001-000000000021", "LR-00000000-0000-4000-8001-000000000022",
+      "LR-00000000-0000-4000-8001-000000000023", "LR-00000000-0000-4000-8001-000000000024"
+    ],
+    "FAC-004": [
+      "00000000-0000-4000-8001-000000000002", "00000000-0000-4000-8001-000000000011",
+      "LR-00000000-0000-4000-8001-000000000025", "withdraw-for-correction", "submit-corrected-dates"
+    ],
+    "FAC-005": [
+      "00000000-0000-4000-8001-000000000002", "00000000-0000-4000-8001-000000000012",
+      "LR-00000000-0000-4000-8001-000000000026", "withdraw-after-decision"
+    ]
+  }
+}

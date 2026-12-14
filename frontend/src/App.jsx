@@ -4,10 +4,13 @@ import Notice from './components/Notice.jsx';
 import PortalShell from './components/PortalShell.jsx';
 import EmployeeAccounts from './pages/EmployeeAccounts.jsx';
 import PasswordSetup from './pages/PasswordSetup.jsx';
+import ApplyForLeave from './pages/requests/ApplyForLeave.jsx';
+import MyRequests from './pages/requests/MyRequests.jsx';
+import RequestDetail from './pages/requests/RequestDetail.jsx';
 import SignIn from './pages/SignIn.jsx';
 import apiClient from './services/apiClient.js';
 
-const employeePages = { '/requests': 'My leave requests', '/requests/new': 'Apply for leave' };
+const employeePages = { '/requests': 'My requests', '/requests/new': 'Apply for leave' };
 const adminPages = { '/admin/requests': 'Review leave requests', '/admin/accounts': 'Employee accounts' };
 
 function normalize(path) {
@@ -18,6 +21,18 @@ function landing(account) {
   return account.role === 'admin' ? '/admin/requests' : '/requests';
 }
 
+function requestIdFromPath(path) {
+  const segment = /^\/requests\/(?!new$)([^/]+)$/.exec(path)?.[1];
+  if (!segment) {
+    return null;
+  }
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export default function App({ path = '/', setupToken = null, initialTheme = 'light' }) {
   const isSetupEntry = normalize(path) === '/password-setup';
   const [requestedPath, setRequestedPath] = useState(() => normalize(path));
@@ -25,7 +40,9 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
     ? { kind: 'setup', token: setupToken } : { kind: 'checking' }));
   const [checkVersion, setCheckVersion] = useState(0);
   const [theme, setTheme] = useState(initialTheme);
+  const [submitted, setSubmitted] = useState(false);
   const onSessionLoss = useCallback(() => {
+    setSubmitted(false);
     setRequestedPath('/sign-in');
     setState({
       kind: 'guest', feedback: { tone: 'error', message: 'Your session ended. Please sign in again.' },
@@ -55,6 +72,7 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
 
   useEffect(() => {
     function onPop() {
+      setSubmitted(false);
       setRequestedPath(normalize(window.location.pathname));
     }
     function onPageShow(event) {
@@ -72,8 +90,9 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
 
   const account = state.session?.account;
   const pages = account?.role === 'admin' ? adminPages : employeePages;
+  const detailId = account?.role === 'employee' ? requestIdFromPath(requestedPath) : null;
   let route = requestedPath;
-  if (account && !Object.hasOwn(pages, route)) {
+  if (account && !Object.hasOwn(pages, route) && !detailId) {
     route = landing(account);
   } else if (state.kind === 'guest') {
     route = '/sign-in';
@@ -96,8 +115,21 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
   function navigate(destination) {
     if (destination !== route) {
       window.history.pushState(null, '', destination);
+      setSubmitted(false);
       setRequestedPath(destination);
     }
+  }
+
+  function followRequestLink(event) {
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      navigate(event.currentTarget.getAttribute('href'));
+    }
+  }
+
+  function completeSubmission() {
+    navigate('/requests');
+    setSubmitted(true);
   }
 
   function toggleTheme() {
@@ -117,6 +149,7 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
 
   async function signOut() {
     const csrfToken = state.session?.csrf_token ?? state.csrfToken;
+    setSubmitted(false);
     setState({ kind: 'signing-out' });
     try {
       await apiClient('/auth/sign-out', { method: 'POST', csrfToken });
@@ -146,17 +179,30 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
       content = <SignIn feedback={state.feedback}
         onSignedIn={(session) => setState({ kind: 'signed-in', session })} />;
       break;
-    case 'signed-in':
-      content = route === '/admin/accounts' ? (
-        <EmployeeAccounts csrfToken={state.session.csrf_token} onSessionLoss={onSessionLoss} />
-      ) : (
-        <header className="portal-hero portal-page-hero">
-          <p className="portal-eyebrow">Leave management</p>
-          <h1>{pages[route]}</h1>
-          <p>Leave workflows are not yet available.</p>
-        </header>
-      );
+    case 'signed-in': {
+      const { csrf_token: csrfToken } = state.session;
+      if (route === '/requests') {
+        content = <MyRequests submitted={submitted} onFollow={followRequestLink}
+          onSessionLoss={onSessionLoss} />;
+      } else if (route === '/requests/new') {
+        content = <ApplyForLeave csrfToken={csrfToken} onFollow={followRequestLink}
+          onSessionLoss={onSessionLoss} onSubmitted={completeSubmission} />;
+      } else if (detailId) {
+        content = <RequestDetail key={detailId} id={detailId} csrfToken={csrfToken}
+          onFollow={followRequestLink} onSessionLoss={onSessionLoss} />;
+      } else if (route === '/admin/accounts') {
+        content = <EmployeeAccounts csrfToken={csrfToken} onSessionLoss={onSessionLoss} />;
+      } else {
+        content = (
+          <header className="portal-hero portal-page-hero">
+            <p className="portal-eyebrow">Leave management</p>
+            <h1>{pages[route]}</h1>
+            <p>Leave workflows are not yet available.</p>
+          </header>
+        );
+      }
       break;
+    }
     default:
       content = (
         <section className="portal-card portal-auth portal-section">

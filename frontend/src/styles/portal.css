@@ -16,6 +16,10 @@ body { margin: 0; }
   --positive: #27553e;
   --positive-bg: #eaf3e9;
   --neutral-bg: #eeeae5;
+  --pending-text: #704500;
+  --pending-bg: #fff0cd;
+  --withdrawn-text: #254d73;
+  --withdrawn-bg: #e6eff8;
   min-height: 100vh;
   background: var(--background);
   color: var(--text);
@@ -36,6 +40,10 @@ body { margin: 0; }
   --positive: #b6e2c2;
   --positive-bg: #243b2e;
   --neutral-bg: #413638;
+  --pending-text: #ffdc94;
+  --pending-bg: #443419;
+  --withdrawn-text: #bfddfa;
+  --withdrawn-bg: #263b53;
 }
 
 .portal--signed-in { display: grid; grid-template-columns: 14.75rem minmax(0, 1fr); }
@@ -147,7 +155,7 @@ body { margin: 0; }
 .portal-hint { color: var(--muted); font-size: 0.88rem; }
 .portal [aria-invalid='true'] { border-color: var(--accent); }
 
-.portal input, .portal button {
+.portal input, .portal button, .portal select, .portal textarea, .portal .request-button {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -157,13 +165,15 @@ body { margin: 0; }
   padding: 0.45rem 0.65rem;
 }
 
-.portal input { width: 100%; min-width: 0; }
+.portal input, .portal select, .portal textarea { width: 100%; min-width: 0; }
+.portal textarea { resize: vertical; }
 .portal button { cursor: pointer; }
 .portal button:hover:not(:disabled) { border-color: var(--accent); }
 .portal button:disabled { opacity: 0.65; cursor: not-allowed; }
 .portal .portal-primary { color: var(--on-primary); background: var(--primary); }
 
 .portal a:focus-visible, .portal button:focus-visible, .portal input:focus-visible,
+.portal select:focus-visible, .portal textarea:focus-visible, .request-table-scroll:focus-visible,
 .portal [tabindex='-1']:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .portal .portal-main:focus-visible { outline-offset: -3px; }
 
@@ -204,6 +214,59 @@ body { margin: 0; }
 .portal-dialog::backdrop { background: rgb(20 14 15 / 65%); }
 .portal .portal-dialog p { margin: 0.75rem 0 1.2rem; }
 .portal-dialog .portal-actions { justify-content: flex-end; }
+
+.request-history-hero { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.request-hero-copy { display: grid; flex: 1 1 14rem; gap: 0.55rem; }
+.portal .request-hero-icon { background: var(--surface); }
+.portal .request-button { display: inline-flex; align-items: center; text-decoration: none; }
+.portal .request-button:hover { border-color: var(--accent); }
+.request-back { justify-self: start; }
+.request-history { min-width: 0; }
+.request-empty { padding: 1.25rem; border: 1px dashed var(--border); border-radius: 0.65rem; }
+.request-empty h3 { margin: 0 0 0.25rem; }
+.request-table-scroll { overflow-x: auto; }
+.request-table { width: 100%; min-width: 33rem; border-collapse: collapse; text-align: start; }
+.request-table th, .request-table td {
+  padding: 0.75rem;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+}
+.request-table thead { background: var(--neutral-bg); }
+.request-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: fit-content;
+  padding: 0.18rem 0.6rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.request-status svg { width: 1rem; height: 1rem; }
+.request-status--amber { color: var(--pending-text); background: var(--pending-bg); }
+.request-status--green { color: var(--positive); background: var(--positive-bg); }
+.request-status--rose { color: var(--accent); background: var(--hero); }
+.request-status--blue { color: var(--withdrawn-text); background: var(--withdrawn-bg); }
+.request-application { container-type: inline-size; }
+.request-date-fields, .request-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+.request-error-list, .request-facts, .request-facts dd { margin: 0; }
+.request-field-error { color: var(--accent); font-size: 0.88rem; }
+.request-reference { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
+.request-reference p, .request-facts dd { overflow-wrap: anywhere; }
+.request-facts dt { color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.request-note { grid-column: 1 / -1; }
+.request-note dd { white-space: pre-wrap; }
+.request-correction button { justify-self: start; }
+
+@container (max-width: 24rem) {
+  .request-date-fields { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-width: 53rem) {
   .portal--signed-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }

@@ -101,10 +101,16 @@ verification (e.g. `sslmode=verify-full` and a trusted CA).
 Before starting a managed release, inject the migrator's PostgreSQL URL as
 `DATABASE_MIGRATION_URL` into a separate migration job, not the API. Run this
 guarded command in the job so missing or non-PostgreSQL configuration fails
-before Alembic runs:
+before Alembic runs. Provide the business-approved `LEAVE_CATALOG` in that same
+job as a JSON array of objects with a stable UUID `id`, a `label` of 1–128
+characters, and a boolean `active`, for example (shape only; not seed data):
+
+```json
+[{"id":"d6f20ee7-3402-42d0-9300-20a21c3bcbad","label":"Approved label","active":true}]
+```
 
 ```sh
-python - <<'PY' && alembic -c backend/alembic.ini upgrade head
+python - <<'PY' && alembic -c backend/alembic.ini upgrade head && python -m backend.services.leave
 from backend.db.connection import DatabaseSettings
 
 settings = DatabaseSettings()
@@ -120,13 +126,25 @@ if url.get_backend_name() != "postgresql":
 PY
 ```
 
+The final command provisions the catalog after the upgrade using
+`DATABASE_MIGRATION_URL`, not the API service login. It upserts by ID; retire
+an existing type by including its ID with `"active": false`. Omitting a type
+does not retire it. Before enabling submissions, use the migrator connection
+to check that the nonempty result below matches the approved active IDs and
+labels exactly. Stop the rollout if provisioning fails or the results differ.
+
+```sql
+SELECT id, label FROM public.leave_types WHERE active ORDER BY label, id;
+```
+
 The initial version creates `audit_event` and grants both roles insert-only
 access to specific columns; neither may read, modify, delete, or supply the
 database-generated timestamp. Audit reads require separate, restricted access.
 To reverse migrations, use the same guard with an explicit `downgrade` target
-in place of `upgrade head`. Reversing the accounts revision drops account and
-auth data; reversing the initial revision also drops the audit table. Use only
-on disposable data or after an approved recovery plan.
+in place of `upgrade head` and omit the catalog command. Reversing the accounts
+revision drops account and auth data; reversing the initial revision also
+drops the audit table. Use only on disposable data or after an approved
+recovery plan.
 
 Use `append_audit_event` from `backend.db.audit` with an existing async session
 transaction. Use trusted IDs, action codes, and outcomes; never include notes,
@@ -149,10 +167,11 @@ docker run --rm -p 127.0.0.1:8000:8000 zepplin
 
 The multi-stage image contains FastAPI, migration code, and the compiled SPA.
 For staging and production, inject the managed PostgreSQL service URL from the
-platform secret store. Use the same image for the separate Alembic job, with
-only the migrator URL. Serve the application behind the platform's HTTPS ingress
-as one origin. Confirm the open provider, credential, retention, and operating
-decisions in `docs/ard.md` before launch.
+platform secret store. Use the same image for the separate migration and
+catalog job, with the migrator URL and approved catalog configuration. Serve
+the application behind the platform's HTTPS ingress as one origin. Confirm the
+open provider, credential, retention, and operating decisions in `docs/ard.md`
+before launch.
 
 ## Release verification
 
@@ -161,3 +180,12 @@ session checks, disposable PostgreSQL test setup, evidence gates, and pending
 configuration decisions. The [infrastructure requirements](infra/README.md)
 describe the provider-dependent IaC scope. Persistent staging uses synthetic
 data only; never copy production records, credentials, or backups into staging.
+
+For the PostgreSQL leave transition race, use a separate fresh, empty,
+disposable `zepplin_test_*` database with the two group roles above. Set
+`ZEPPLIN_TEST_POSTGRES_URL` to the temporary test database owner's URL; that
+login must be allowed to `SET ROLE zepplin_service`. From `backend/`, run
+`pytest -rs tests/test_leave.py -k 'terminal_transition and postgres'`. The
+owner runs migrations and reads audits; the two competing transactions use
+the service role. Tear down the test database afterward. Without the URL the
+PostgreSQL variant skips and the SQLite variant remains available.
