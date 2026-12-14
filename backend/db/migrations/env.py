@@ -31,4 +31,8 @@ async def _migrate() -> None:
 if context.is_offline_mode():
     raise RuntimeError("Migrations require an online database connection.")
 
-asyncio.run(_migrate())
+connection = context.config.attributes.get("connection")
+if connection is None:
+    asyncio.run(_migrate())
+else:
+    _run_migrations(connection)

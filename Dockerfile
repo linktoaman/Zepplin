@@ -16,8 +16,9 @@ RUN pip install --no-cache-dir -r backend/requirements-runtime.txt \
 COPY backend/alembic.ini ./backend/
 COPY backend/api/ ./backend/api/
 COPY backend/db/ ./backend/db/
+COPY backend/services/ ./backend/services/
 COPY backend/src/ ./backend/src/
 COPY --from=frontend-build /app/frontend/dist/ ./frontend/dist/
 USER 10001:10001
 EXPOSE 8000
-CMD ["uvicorn", "backend.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "backend.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

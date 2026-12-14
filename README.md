@@ -1,8 +1,8 @@
 # Zepplin
 
-Zepplin is a leave portal scaffold. This task provides the React shell, the
-FastAPI liveness endpoint, and the database and audit foundations. The employee
-and admin request pages are reserved entry points, not working request flows.
+Zepplin is a leave portal scaffold with account administration, password setup,
+and session APIs. The employee and admin request pages are reserved entry
+points, not working request flows.
 
 ## Local preview
 
@@ -15,7 +15,7 @@ python -m venv backend/.venv
 python -m pip install -r backend/requirements.txt
 npm --prefix frontend ci
 alembic -c backend/alembic.ini upgrade head
-uvicorn backend.api.main:app --host 127.0.0.1 --port 8000
+uvicorn backend.api.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 In a second terminal, run `npm --prefix frontend run dev` and open
@@ -23,6 +23,8 @@ In a second terminal, run `npm --prefix frontend run dev` and open
 origins with `curl -fsS http://127.0.0.1:8000/api/health` and
 `curl -fsS http://localhost:5173/api/health`; both return `{"status":"ok"}`.
 This endpoint checks process liveness, not database readiness.
+FastAPI upgrades local SQLite at startup; the explicit local migration command
+also allows provisioning the administrator before starting the server.
 
 | Variable | Scope and default |
 | --- | --- |
@@ -31,10 +33,44 @@ This endpoint checks process liveness, not database readiness.
 | `DATABASE_URL` | Service database URL. Accepts `postgresql://` or `postgresql+psycopg://` for PostgreSQL. Unset or blank uses local SQLite. |
 | `DATABASE_MIGRATION_URL` | Alembic-only URL; takes precedence over `DATABASE_URL`. Optional for local preview; required for the managed migration job. |
 | `DATABASE_SQLITE_PATH` | Local fallback file, `backend/zepplin.sqlite3` by default. The parent directory must exist and be writable. |
+| `AUTH_ORIGIN` | Exact public origin without a trailing slash, e.g. `https://leave.example.com`. Required behind HTTPS ingress; if unset, writes only accept the matching local loopback HTTP origin. |
+| `AUTH_SETUP_TTL_SECONDS`, `AUTH_SESSION_TTL_SECONDS` | Local defaults: `3600` and `28800`. |
+| `AUTH_RATE_WINDOW_SECONDS`, `AUTH_SIGN_IN_SOURCE_LIMIT`, `AUTH_SIGN_IN_IDENTIFIER_LIMIT`, `AUTH_SETUP_SOURCE_LIMIT` | Local defaults: `60`, `30`, `8`, `15`. Limits are shared through the database. |
 
 Export backend variables in the environment rather than putting credentials in
 source, frontend config, or the image. Use synthetic data in the local SQLite
 database. PostgreSQL is the authoritative database outside local development.
+
+## Accounts and setup
+
+After migrating, run `python -m backend.services.accounts IDENTIFIER "Display Name"`
+from a trusted interactive terminal. Enter the administrator password at the
+hidden prompt. Run this once, using synthetic data locally and the restricted
+schema migrator connection (`DATABASE_MIGRATION_URL`) in managed environments.
+Do not grant the API or import login that connection. PostgreSQL prevents the
+API's database role from inserting the administrator role; both databases
+enforce a single designated admin. Use at least 12 characters for a new
+password locally; production password and recovery policy are not yet approved.
+
+Clients send the exact browser `Origin` on writes. Sign in at
+`POST /api/v1/auth/sign-in` with `identifier` and `password`, retain its session
+cookie, and use the returned `csrf_token` as `X-CSRF-Token` for authenticated
+writes. `GET /api/v1/auth/session` reloads identity and the CSRF token; sign-out
+revokes and clears the cookie. The account API under `/api/v1/admin/accounts`
+returns a setup link in create and reset responses only. Deliver each link
+privately to the intended employee. The React setup page strips the token
+fragment from the address bar before rendering, posts the token and new password,
+and leaves sign-in as a separate action. Never store a returned link, and do
+not automatically retry create, reset, or setup after an uncertain response.
+
+At ingress and in telemetry, disable request and response body capture and
+redact credential, cookie, `Set-Cookie`, and CSRF headers. Do not record query
+strings, setup links, notes, or browser replay data. Keep Uvicorn access logs
+disabled and configure ingress to forward source IP and scheme only through
+trusted hops; restrict Uvicorn's `--forwarded-allow-ips` to those proxies. Plan
+restricted maintenance for expired `auth_session`, `password_setup_token`, and
+`auth_rate_limit` rows (`expires_at` is Unix seconds). Confirm retention,
+private link delivery, recovery, and rate-limit policy before launch.
 
 ## PostgreSQL migrations and audit access
 
@@ -84,9 +120,10 @@ PY
 The initial version creates `audit_event` and grants both roles insert-only
 access to specific columns; neither may read, modify, delete, or supply the
 database-generated timestamp. Audit reads require separate, restricted access.
-To reverse the revision, use the same guard with `downgrade -1` in place of
-`upgrade head`. This drops the audit table; use only on disposable data, or
-after an approved recovery plan.
+To reverse migrations, use the same guard with an explicit `downgrade` target
+in place of `upgrade head`. Reversing the accounts revision drops account and
+auth data; reversing the initial revision also drops the audit table. Use only
+on disposable data or after an approved recovery plan.
 
 Use `append_audit_event` from `backend.db.audit` with an existing async session
 transaction. Use trusted IDs, action codes, and outcomes; never include notes,

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL, make_url
+from sqlalchemy import URL, event, make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -48,9 +48,29 @@ def create_database_engine(
     """Build an async engine for the caller to share and dispose."""
     url = (settings or DatabaseSettings()).connection_url(migration=migration)
     if url.get_backend_name() == "sqlite":
-        return create_async_engine(url, connect_args={"autocommit": False})
+        engine = create_async_engine(
+            url, connect_args={"isolation_level": None}, hide_parameters=True,
+        )
+
+        @event.listens_for(engine.sync_engine, "connect")
+        def enable_foreign_keys(connection, _record) -> None:
+            cursor = connection.cursor()
+            try:
+                cursor.execute("PRAGMA foreign_keys=ON")
+            finally:
+                cursor.close()
+
+        @event.listens_for(engine.sync_engine, "begin")
+        def begin_transaction(connection) -> None:
+            if connection.get_execution_options().get("sqlite_migration"):
+                connection.exec_driver_sql("BEGIN IMMEDIATE")
+            else:
+                connection.exec_driver_sql("BEGIN")
+
+        return engine
     return create_async_engine(
         url,
         connect_args={"options": "-csearch_path=public"},
         pool_pre_ping=True,
+        hide_parameters=True,
     )
