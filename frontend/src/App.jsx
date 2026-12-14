@@ -2,27 +2,32 @@ import { useCallback, useEffect, useState } from 'react';
 
 import Notice from './components/Notice.jsx';
 import PortalShell from './components/PortalShell.jsx';
+import PendingQueue from './pages/admin/PendingQueue.jsx';
+import ReviewRequest from './pages/admin/ReviewRequest.jsx';
 import EmployeeAccounts from './pages/EmployeeAccounts.jsx';
 import PasswordSetup from './pages/PasswordSetup.jsx';
 import ApplyForLeave from './pages/requests/ApplyForLeave.jsx';
 import MyRequests from './pages/requests/MyRequests.jsx';
 import RequestDetail from './pages/requests/RequestDetail.jsx';
 import SignIn from './pages/SignIn.jsx';
+import { adminQueuePath, usePendingQueue } from './services/adminLeaveApi.js';
 import apiClient from './services/apiClient.js';
 
 const employeePages = { '/requests': 'My requests', '/requests/new': 'Apply for leave' };
-const adminPages = { '/admin/requests': 'Review leave requests', '/admin/accounts': 'Employee accounts' };
+const adminPages = { [adminQueuePath]: 'Pending queue', '/admin/accounts': 'Employee accounts' };
 
 function normalize(path) {
   return path.replace(/\/+$/, '') || '/';
 }
 
 function landing(account) {
-  return account.role === 'admin' ? '/admin/requests' : '/requests';
+  return account.role === 'admin' ? adminQueuePath : '/requests';
 }
 
-function requestIdFromPath(path) {
-  const segment = /^\/requests\/(?!new$)([^/]+)$/.exec(path)?.[1];
+function requestIdFromPath(path, role) {
+  const pattern = role === 'admin'
+    ? /^\/admin\/requests\/([^/]+)$/ : /^\/requests\/(?!new$)([^/]+)$/;
+  const segment = pattern.exec(path)?.[1];
   if (!segment) {
     return null;
   }
@@ -31,6 +36,18 @@ function requestIdFromPath(path) {
   } catch {
     return segment;
   }
+}
+
+function AdminRequests({ detailId, csrfToken, onFollow, onSessionLoss }) {
+  const { resource, retry, reconcile, invalidate } = usePendingQueue(detailId, onSessionLoss);
+  if (detailId) {
+    return (
+      <ReviewRequest key={detailId} id={detailId} csrfToken={csrfToken}
+        onFollow={onFollow} onSessionLoss={onSessionLoss} reconcileQueue={reconcile}
+        invalidateQueue={invalidate} />
+    );
+  }
+  return <PendingQueue resource={resource} onFollow={onFollow} retry={retry} />;
 }
 
 export default function App({ path = '/', setupToken = null, initialTheme = 'light' }) {
@@ -90,7 +107,7 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
 
   const account = state.session?.account;
   const pages = account?.role === 'admin' ? adminPages : employeePages;
-  const detailId = account?.role === 'employee' ? requestIdFromPath(requestedPath) : null;
+  const detailId = account ? requestIdFromPath(requestedPath, account.role) : null;
   let route = requestedPath;
   if (account && !Object.hasOwn(pages, route) && !detailId) {
     route = landing(account);
@@ -187,19 +204,14 @@ export default function App({ path = '/', setupToken = null, initialTheme = 'lig
       } else if (route === '/requests/new') {
         content = <ApplyForLeave csrfToken={csrfToken} onFollow={followRequestLink}
           onSessionLoss={onSessionLoss} onSubmitted={completeSubmission} />;
-      } else if (detailId) {
+      } else if (detailId && account.role === 'employee') {
         content = <RequestDetail key={detailId} id={detailId} csrfToken={csrfToken}
           onFollow={followRequestLink} onSessionLoss={onSessionLoss} />;
       } else if (route === '/admin/accounts') {
         content = <EmployeeAccounts csrfToken={csrfToken} onSessionLoss={onSessionLoss} />;
       } else {
-        content = (
-          <header className="portal-hero portal-page-hero">
-            <p className="portal-eyebrow">Leave management</p>
-            <h1>{pages[route]}</h1>
-            <p>Leave workflows are not yet available.</p>
-          </header>
-        );
+        content = <AdminRequests detailId={detailId} csrfToken={csrfToken}
+          onFollow={followRequestLink} onSessionLoss={onSessionLoss} />;
       }
       break;
     }

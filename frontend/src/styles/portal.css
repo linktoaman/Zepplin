@@ -263,6 +263,16 @@ body { margin: 0; }
 .request-note { grid-column: 1 / -1; }
 .request-note dd { white-space: pre-wrap; }
 .request-correction button { justify-self: start; }
+.admin-queue-count, .admin-overlap { color: var(--pending-text); background: var(--pending-bg); }
+.admin-overlap { border-color: var(--pending-text); }
+.admin-overlap-list { margin: 0; padding-inline-start: 1.25rem; }
+.admin-overlap-list li { padding-block: 0.35rem; overflow-wrap: anywhere; }
+.admin-overlap-list li > * { margin-inline-end: 0.6rem; }
+.portal-dialog p { overflow-wrap: anywhere; }
+
+@media (max-width: 32rem) {
+  .request-facts { grid-template-columns: minmax(0, 1fr); }
+}
 
 @container (max-width: 24rem) {
   .request-date-fields { grid-template-columns: minmax(0, 1fr); }
