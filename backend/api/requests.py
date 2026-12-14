@@ -1,21 +1,26 @@
 """Expose the authenticated employee leave catalog and request contracts."""
 
 from collections.abc import Awaitable, Callable
-from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.auth import Database, VerifiedWrite, require_employee
+from backend.api.leave_contracts import (
+    LeaveTypeOption,
+    RequestDetail,
+    RequestError,
+    RequestSummary,
+    parse_request_id,
+    public_summary_fields,
+)
 from backend.services import leave
 from backend.services.accounts import Account
-from backend.services.leave import LeaveError, LeaveStatus, LeaveSubmission
+from backend.services.leave import LeaveError, LeaveSubmission
 
 Employee = Annotated[Account, Depends(require_employee)]
 
@@ -30,50 +35,6 @@ _INVALID = {
     "end_date": "Enter a valid end date (YYYY-MM-DD).",
     "note": "Enter a valid note.",
 }
-
-
-class LeaveTypeOption(BaseModel):
-    """Expose the catalog ID and display label only."""
-
-    id: UUID
-    label: str
-
-
-class RequestSummary(BaseModel):
-    """Represent an employee's request in the list view."""
-
-    id: str
-    leave_type: LeaveTypeOption
-    start_date: date
-    end_date: date
-    status: LeaveStatus
-
-
-class RequestDetail(RequestSummary):
-    """Represent a request with its optional note and origin."""
-
-    note: str | None
-    source: Literal["native", "legacy"]
-
-
-class RequestError(BaseModel):
-    """Describe a client-safe error and optional form field messages."""
-
-    code: str
-    message: str
-    fields: dict[str, str] | None = None
-
-
-async def handle_leave_error(
-    _request: Request, error: LeaveError,
-) -> JSONResponse:
-    """Return the API error envelope without internal details."""
-    payload = RequestError(
-        code=error.code, message=str(error), fields=error.fields,
-    )
-    return JSONResponse(
-        payload.model_dump(exclude_none=True), status_code=error.status,
-    )
 
 
 def _field_errors(error: RequestValidationError) -> dict[str, str]:
@@ -130,40 +91,14 @@ router = APIRouter(
 _NOT_FOUND = {"model": RequestError, "description": "Request unavailable"}
 
 
-def _public_id(request_id: UUID) -> str:
-    return f"LR-{request_id}"
-
-
-def _request_id(reference: str) -> UUID:
-    if reference.startswith("LR-") and len(reference) == 39:
-        try:
-            request_id = UUID(reference[3:])
-        except ValueError:
-            pass
-        else:
-            if _public_id(request_id) == reference:
-                return request_id
-    raise LeaveError(404, "not_found", "Request is unavailable.")
-
-
-def _public_summary_fields(summary: leave.EmployeeRequestSummary) -> dict:
-    return {
-        "id": _public_id(summary.id),
-        "leave_type": LeaveTypeOption(
-            id=summary.leave_type_id, label=summary.leave_type_label,
-        ),
-        "start_date": summary.start_date,
-        "end_date": summary.end_date,
-        "status": summary.status,
-    }
-
-
 async def _detail(
     session: AsyncSession, employee_id: UUID, request_id: UUID,
 ) -> RequestDetail:
     detail = await leave.get_employee_request(session, employee_id, request_id)
     return RequestDetail(
-        **_public_summary_fields(detail), note=detail.note, source=detail.source,
+        **public_summary_fields(detail),
+        note=detail.note,
+        source=detail.source,
     )
 
 
@@ -185,7 +120,7 @@ async def list_requests(
     """List the signed-in employee's requests, newest first."""
     summaries = await leave.list_employee_requests(database, employee.id)
     return [
-        RequestSummary(**_public_summary_fields(summary))
+        RequestSummary(**public_summary_fields(summary))
         for summary in summaries
     ]
 
@@ -213,7 +148,7 @@ async def get_request(
     id: str, database: Database, employee: Employee,
 ) -> RequestDetail:
     """Read current details for a request owned by the signed-in employee."""
-    request_id = _request_id(id)
+    request_id = parse_request_id(id)
     async with database() as session:
         return await _detail(session, employee.id, request_id)
 
@@ -229,7 +164,7 @@ async def withdraw_request(
     id: str, database: Database, employee: Employee, _verified: VerifiedWrite,
 ) -> RequestDetail:
     """Withdraw an owned Pending request and return its committed detail."""
-    request_id = _request_id(id)
+    request_id = parse_request_id(id)
     async with database.begin() as session:
         await leave.stage_leave_transition(
             session, employee, request_id, "Withdrawn",
