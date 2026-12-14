@@ -1,4 +1,4 @@
-"""Validate normalized legacy leave exports and compare immutable lineage."""
+"""Validate, import, and reconcile normalized legacy leave exports."""
 
 import csv
 import json
@@ -14,13 +14,20 @@ from datetime import date
 from hashlib import sha256
 from itertools import islice
 from re import fullmatch
-from typing import TypeVar
-from uuid import UUID
+from typing import Literal, TypeVar
+from uuid import UUID, uuid4
 
-from sqlalchemy import Column, Select, insert, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import Column, Select, insert, select, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from backend.db.models import account, import_lineage, leave_types
+from backend.db.audit import AuditEvent, append_audit_event
+from backend.db.models import (
+    account,
+    import_lineage,
+    leave_requests,
+    leave_types,
+)
 from backend.services.leave import LeaveStatus
 
 _REQUIRED_HEADERS = frozenset({
@@ -79,6 +86,25 @@ class CutoverValidation:
     already_imported: tuple[int, ...] = ()
     excluded: tuple[int, ...] = ()
     issues: tuple[CutoverIssue, ...] = ()
+    checked_rows: tuple[CutoverRow, ...] = field(repr=False, default=())
+    source_keys: Mapping[int, str] = field(repr=False, default_factory=dict)
+
+
+CutoverMode = Literal["preview", "import", "reconcile"]
+
+
+@dataclass
+class CutoverReport:
+    """Hold committed counts and restricted, note-free row diagnostics."""
+
+    run_id: str
+    outcome: str = "succeeded"
+    eligible: int = 0
+    excluded: int = 0
+    invalid: int = 0
+    inserted: int = 0
+    already_imported: int = 0
+    rows: list[dict] = field(repr=False, default_factory=list)
 
 
 class _InvalidRow(ValueError):
@@ -208,6 +234,7 @@ def _read_rows(
     lines: Iterable[str],
     statuses: Mapping[str, LeaveStatus],
     issues: list[CutoverIssue],
+    source_keys: dict[int, str],
 ) -> Iterator[tuple[int, str, LeaveStatus, dict[str, str]]]:
     reader = csv.reader(_checked_csv_lines(lines), strict=True)
     seen: dict[str, int] = {}
@@ -238,6 +265,7 @@ def _read_rows(
                     )
                 values = dict(zip(headers, cells, strict=True))
                 source_key = _identifier(values["source_key"], "source_key")
+                source_keys[line] = source_key
                 if source_key in seen:
                     raise _InvalidRow(
                         "source_key", "duplicate_key",
@@ -260,6 +288,7 @@ def _read_rows(
         issues.append(CutoverIssue(
             line, "csv", "invalid_csv", "Check CSV quoting and UTF-8 encoding.",
         ))
+
 
 async def _fetch_lookup(
     session: AsyncSession,
@@ -302,6 +331,7 @@ async def _check_new_targets(
 
 async def validate_cutover(
     session: AsyncSession, lines: Iterable[str], options: CutoverOptions,
+    *, reconcile_scope: bool = False,
 ) -> CutoverValidation:
     """Validate a whole CSV without writing and withhold invalid batches."""
     try:
@@ -311,7 +341,8 @@ async def validate_cutover(
         return CutoverValidation(issues=(_issue(error),))
 
     issues: list[CutoverIssue] = []
-    rows = list(_read_rows(lines, options.statuses, issues))
+    source_keys: dict[int, str] = {}
+    rows = list(_read_rows(lines, options.statuses, issues, source_keys))
     lineage = import_lineage.c
     digests = await _fetch_lookup(
         session, select(lineage.source_key, lineage.source_digest).where(
@@ -322,6 +353,7 @@ async def validate_cutover(
     candidates = []
     already_imported = []
     excluded = []
+    checked_rows = []
     for line, source_key, status, values in rows:
         try:
             recorded = digests.get(source_key)
@@ -341,10 +373,13 @@ async def validate_cutover(
             row = _canonical_row(
                 options, values, line, namespace, source_key, status, end_date,
             )
+            checked_rows.append(row)
             if recorded is None:
                 candidates.append(row)
             elif recorded != row.source_digest:
                 raise _conflict()
+            elif reconcile_scope and end_date and end_date < cutover_date:
+                excluded.append(line)
             else:
                 already_imported.append(line)
         except _InvalidRow as error:
@@ -355,7 +390,7 @@ async def validate_cutover(
     issues.sort(key=lambda issue: issue.line or 0)
     return CutoverValidation(
         tuple(candidates) if not issues else (), tuple(already_imported),
-        tuple(excluded), tuple(issues),
+        tuple(excluded), tuple(issues), tuple(checked_rows), source_keys,
     )
 
 
@@ -369,3 +404,214 @@ async def record_lineage(
         request_id=request_id,
         source_digest=row.source_digest,
     ))
+
+
+def _report_validation(
+    report: CutoverReport, validation: CutoverValidation,
+) -> dict[int, dict]:
+    issues = {issue.line: issue for issue in validation.issues}
+    existing = set(validation.already_imported)
+    excluded = set(validation.excluded)
+    checked = {row.line: row for row in validation.checked_rows}
+    details = {}
+    lines = sorted(
+        set(validation.source_keys) | set(issues) | excluded,
+        key=lambda line: line or 0,
+    )
+    for line in lines:
+        detail = {"line": line}
+        if line in validation.source_keys:
+            detail["source_key"] = validation.source_keys[line]
+        if row := checked.get(line):
+            detail.update(
+                employee_id=str(row.employee_id),
+                leave_type_id=str(row.leave_type_id),
+                start_date=row.start_date.isoformat(),
+                end_date=row.end_date.isoformat(), expected_status=row.status,
+            )
+        if issue := issues.get(line):
+            report.invalid += 1
+            detail.update(
+                outcome="invalid", reason=issue.code,
+                field=issue.field, message=issue.message,
+            )
+        elif line in excluded:
+            report.excluded += 1
+            detail.update(outcome="excluded", reason="outside_cutover_scope")
+        else:
+            report.eligible += 1
+            if line in existing:
+                report.already_imported += 1
+                detail["outcome"] = "already_imported"
+            else:
+                detail["outcome"] = "eligible"
+        report.rows.append(detail)
+        if line is not None:
+            details[line] = detail
+    return details
+
+
+async def _reconcile(
+    session: AsyncSession,
+    namespace: str,
+    report: CutoverReport,
+    validation: CutoverValidation,
+    details: dict[int, dict],
+    *, pre_launch: bool,
+) -> None:
+    lineage = import_lineage.c
+    request = leave_requests.c
+    result = await session.execute(select(
+        lineage.source_key, lineage.source_digest, request.id,
+        request.employee_id, request.leave_type_id, request.start_date,
+        request.end_date, request.status, request.source,
+    ).select_from(import_lineage.outerjoin(
+        leave_requests, request.id == lineage.request_id,
+    )).where(lineage.source_namespace == namespace))
+    committed = {record.source_key: record for record in result}
+    tracked = {
+        key for line, key in validation.source_keys.items()
+        if details[line]["outcome"] != "excluded"
+    }
+    failed = False
+    for row in validation.checked_rows:
+        detail = details[row.line]
+        if detail["outcome"] not in {"eligible", "already_imported"}:
+            continue
+        record = committed.get(row.source_key)
+        if record and record.id is not None:
+            detail["current_portal_status"] = record.status
+        if record is None or record.id is None:
+            detail.update(outcome="missing", reason="missing_legacy_request")
+        elif (
+            record.source_digest != row.source_digest
+            or record.source != "legacy"
+            or record.employee_id != row.employee_id
+            or record.leave_type_id != row.leave_type_id
+            or record.start_date != row.start_date
+            or record.end_date != row.end_date
+        ):
+            detail.update(outcome="mismatched", reason="request_data_differs")
+        elif record.status != row.status:
+            if (
+                not pre_launch and row.status == "Pending"
+                and record.status in {"Approved", "Declined", "Withdrawn"}
+            ):
+                detail["reason"] = "portal_status_changed"
+                continue
+            detail.update(outcome="mismatched", reason="status_differs")
+        else:
+            continue
+        failed = True
+    for source_key in sorted(committed.keys() - tracked):
+        detail = {
+            "source_key": source_key, "outcome": "out_of_scope",
+            "reason": "namespace_key_not_eligible",
+        }
+        record = committed[source_key]
+        if record.id is not None:
+            detail.update(
+                employee_id=str(record.employee_id),
+                leave_type_id=str(record.leave_type_id),
+                start_date=record.start_date.isoformat(),
+                end_date=record.end_date.isoformat(),
+                current_portal_status=record.status,
+            )
+        report.rows.append(detail)
+        failed = True
+    if failed and report.outcome == "succeeded":
+        report.outcome = "reconciliation_failed"
+
+
+async def _set_transaction(
+    session: AsyncSession, mode: CutoverMode, namespace: str,
+) -> None:
+    if session.get_bind().dialect.name != "postgresql":
+        return
+    if mode == "import":
+        await session.execute(text(
+            "SET TRANSACTION ISOLATION LEVEL READ COMMITTED",
+        ))
+        lock_key = int.from_bytes(sha256(
+            ("zepplin.cutover:" + namespace).encode("utf-8"),
+        ).digest()[:8], "big", signed=True)
+        await session.execute(text(
+            "SELECT pg_advisory_xact_lock(CAST(:lock_key AS bigint))",
+        ), {"lock_key": lock_key})
+    else:
+        await session.execute(text(
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+        ))
+
+
+async def _audit_import(
+    session: AsyncSession, report: CutoverReport, actor_id: str,
+    outcome: Literal["succeeded", "failed"],
+) -> None:
+    await append_audit_event(session, AuditEvent(
+        actor_id=actor_id, action="leave_cutover_import",
+        target_id=report.run_id, outcome=outcome,
+    ))
+
+
+async def audit_failed_import(
+    factory: async_sessionmaker[AsyncSession], report: CutoverReport,
+    actor_id: str,
+) -> None:
+    """Append a failed import outcome after the write transaction closes."""
+    try:
+        async with factory.begin() as session:
+            await _audit_import(session, report, actor_id, "failed")
+    except SQLAlchemyError:
+        report.rows.append({"outcome": "error", "reason": "audit_unavailable"})
+
+
+async def run_cutover(
+    factory: async_sessionmaker[AsyncSession], mode: CutoverMode,
+    lines: Iterable[str], options: CutoverOptions, *, run_id: UUID,
+    actor_id: str, pre_launch: bool = True,
+) -> CutoverReport:
+    """Execute a read-only check or independently validate and import."""
+    report = CutoverReport(str(run_id))
+    namespace = options.source_namespace.strip()
+    try:
+        async with factory.begin() as session:
+            await _set_transaction(session, mode, namespace)
+            validation = await validate_cutover(
+                session, lines, options, reconcile_scope=mode == "reconcile",
+            )
+            details = _report_validation(report, validation)
+            if validation.issues:
+                report.outcome = "validation_failed"
+            if mode == "reconcile" and not any(
+                issue.field == "csv" or issue.line is None
+                for issue in validation.issues
+            ):
+                await _reconcile(
+                    session, namespace, report, validation, details,
+                    pre_launch=pre_launch,
+                )
+            elif mode == "import" and not validation.issues:
+                for row in validation.candidates:
+                    request_id = uuid4()
+                    await session.execute(insert(leave_requests).values(
+                        id=request_id, employee_id=row.employee_id,
+                        leave_type_id=row.leave_type_id,
+                        start_date=row.start_date, end_date=row.end_date,
+                        note=row.note, status=row.status, source="legacy",
+                    ))
+                    await record_lineage(session, row, request_id)
+                await _audit_import(session, report, actor_id, "succeeded")
+        if mode == "import" and report.outcome == "succeeded":
+            report.inserted = len(validation.candidates)
+            for row in validation.candidates:
+                details[row.line]["outcome"] = "inserted"
+    except SQLAlchemyError:
+        report.outcome = "database_failed"
+    except OSError:
+        report.outcome = "input_failed"
+        report.invalid += 1
+        report.rows.append({"outcome": "invalid", "reason": "unreadable_csv"})
+    if mode == "import" and report.outcome != "succeeded":
+        await audit_failed_import(factory, report, actor_id)
+    return report
