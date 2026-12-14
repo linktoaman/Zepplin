@@ -12,9 +12,17 @@ if [[ ! -f "$venv/requirements-runtime.txt" ]] ||
   cp backend/requirements-runtime.txt "$venv/requirements-runtime.txt"
 fi
 
+export PYTHONDONTWRITEBYTECODE=1
+if [[ "${1:-}" == cutover ]]; then
+  if [[ ! -x frontend/node_modules/.bin/vite ]]; then
+    npm --prefix frontend ci
+  fi
+  npm --prefix frontend run build -- --outDir ../e2e/.tmp/cutover-frontend --emptyOutDir
+  exec "$venv/bin/python" -m e2e.support.cutover_database serve
+fi
+
 unset DATABASE_URL DATABASE_MIGRATION_URL
 export DATABASE_SQLITE_PATH="$(mktemp -d "$PWD/e2e/.tmp/foundation.XXXXXXXX")/portal.db"
-export PYTHONDONTWRITEBYTECODE=1
 "$venv/bin/python" -m alembic -c backend/alembic.ini upgrade head
 "$venv/bin/python" -m e2e.support.seed_foundation
 printf '%s\n' "$DATABASE_SQLITE_PATH" > e2e/.tmp/database-path
