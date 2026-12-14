@@ -1,0 +1,43 @@
+{
+  "accounts": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "employee_identifier": "SYNTH-MORGAN",
+      "display_name": "Morgan Example",
+      "role": "admin",
+      "active": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "employee_identifier": "SYNTH-CASEY",
+      "display_name": "Casey Example",
+      "role": "employee",
+      "active": true
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "employee_identifier": "SYNTH-JORDAN",
+      "display_name": "Jordan Example",
+      "role": "employee",
+      "active": true
+    }
+  ],
+  "provisioning_inputs": [
+    {
+      "id": "provision-riley-example",
+      "employee_identifier": "SYNTH-RILEY",
+      "display_name": "Riley Example"
+    }
+  ],
+  "setup_links": {
+    "FAC-002": "The portal generates the setup link when Morgan creates Riley's account during the scenario. Use that output for Riley's password setup.",
+    "FAC-003": "The portal generates the replacement setup link when Morgan confirms Casey's reset during the scenario. Use that output for Casey's replacement password setup."
+  },
+  "scenarios": {
+    "FAC-001": [],
+    "FAC-002": ["00000000-0000-4000-8000-000000000001", "provision-riley-example"],
+    "FAC-003": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"],
+    "FAC-004": ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000003"],
+    "FAC-005": ["00000000-0000-4000-8000-000000000001"]
+  }
+}
