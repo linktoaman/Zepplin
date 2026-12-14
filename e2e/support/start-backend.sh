@@ -17,4 +17,5 @@ export DATABASE_SQLITE_PATH="$(mktemp -d "$PWD/e2e/.tmp/foundation.XXXXXXXX")/po
 export PYTHONDONTWRITEBYTECODE=1
 "$venv/bin/python" -m alembic -c backend/alembic.ini upgrade head
 "$venv/bin/python" -m e2e.support.seed_foundation
+printf '%s\n' "$DATABASE_SQLITE_PATH" > e2e/.tmp/database-path
 exec "$venv/bin/python" -m uvicorn backend.api.main:app --host 127.0.0.1 --port "$E2E_BACKEND_PORT" --no-access-log
