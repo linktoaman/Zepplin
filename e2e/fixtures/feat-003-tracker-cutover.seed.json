@@ -1,0 +1,190 @@
+{
+  "feature_id": "FEAT-003",
+  "scenario_isolation": "Start each scenario with an empty request and lineage store in a migrated test PostgreSQL database. Seed the synthetic accounts and active leave types. The CLI creates legacy requests; do not seed expected requests directly. Supply the operator database URL, audit identity and private report directory through the documented environment variables at runtime.",
+  "accounts": [
+    {"id": "00000000-0000-4000-8000-000000000001", "employee_identifier": "SYNTH-MORGAN", "display_name": "Morgan Example", "role": "admin", "active": true},
+    {"id": "00000000-0000-4000-8001-000000000001", "employee_identifier": "SYNTH-RILEY", "display_name": "Riley Example", "role": "employee", "active": true},
+    {"id": "00000000-0000-4000-8001-000000000002", "employee_identifier": "SYNTH-CASEY", "display_name": "Casey Example", "role": "employee", "active": true}
+  ],
+  "leave_types": [
+    {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual", "active": true},
+    {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal", "active": true}
+  ],
+  "cli": {
+    "command": ["python", "-m", "backend.tools.leave_cutover"],
+    "argv_after_mode": ["--csv", "tracker.csv", "--source-namespace", "synthetic-leave-tracker", "--cutover-date", "2027-07-12", "--employee-map", "employees.json", "--leave-type-map", "types.json", "--status-map", "statuses.json"],
+    "csv_file": "tracker.csv",
+    "csv_headers": ["source_key", "employee_identifier", "leave_type", "start_date", "end_date", "status"],
+    "mapping_files": {
+      "employees.json": {
+        "tracker-riley": "00000000-0000-4000-8001-000000000001",
+        "tracker-casey": "00000000-0000-4000-8001-000000000002"
+      },
+      "types.json": {
+        "annual": "00000000-0000-4000-8001-000000000011",
+        "personal": "00000000-0000-4000-8001-000000000012"
+      },
+      "statuses.json": {"awaiting": "Pending", "accepted": "Approved", "denied": "Declined", "cancelled": "Withdrawn"}
+    },
+    "response": "Assert the exit code and stdout outcome. Read the private JSON report using the run_id returned on stdout and assert the report run_id matches. Do not preassign the run ID. Expected report rows are in CSV order starting at line 2; row outcomes are keyed by fixture CSV row ID, not by source key, so duplicates are distinguishable. Each asserted issue is a subset of the corresponding report row."
+  },
+  "unverified_employees": {
+    "tracker-shared": ["00000000-0000-4000-8001-000000000001", "00000000-0000-4000-8001-000000000002"]
+  },
+  "unverified_mapping_policy": "Do not include tracker-shared in employees.json. The CLI accepts only one verified UUID per source token, so ambiguous ownership is represented by an omitted mapping and reported as missing_mapping.",
+  "csv_rows": {
+    "riley-earlier-pending": {"source_key": "tracker-request-01", "employee_identifier": "tracker-riley", "leave_type": "annual", "start_date": "2027-07-08", "end_date": "2027-07-10", "status": "awaiting"},
+    "riley-boundary-approved": {"source_key": "tracker-request-02", "employee_identifier": "tracker-riley", "leave_type": "personal", "start_date": "2027-07-10", "end_date": "2027-07-12", "status": "accepted"},
+    "casey-future-approved": {"source_key": "tracker-request-03", "employee_identifier": "tracker-casey", "leave_type": "annual", "start_date": "2027-08-02", "end_date": "2027-08-04", "status": "accepted"},
+    "riley-old-approved": {"source_key": "tracker-request-04", "employee_identifier": "tracker-riley", "leave_type": "personal", "start_date": "2027-07-06", "end_date": "2027-07-11", "status": "accepted"},
+    "casey-declined": {"source_key": "tracker-request-05", "employee_identifier": "tracker-casey", "leave_type": "annual", "start_date": "2027-07-16", "end_date": "2027-07-17", "status": "denied"},
+    "casey-withdrawn": {"source_key": "tracker-request-06", "employee_identifier": "tracker-casey", "leave_type": "personal", "start_date": "2027-07-19", "end_date": "2027-07-19", "status": "cancelled"},
+    "casey-later-pending": {"source_key": "tracker-request-07", "employee_identifier": "tracker-casey", "leave_type": "personal", "start_date": "2027-07-20", "end_date": "2027-07-20", "status": "awaiting"},
+    "ambiguous-employee": {"source_key": "tracker-request-08", "employee_identifier": "tracker-shared", "leave_type": "annual", "start_date": "2027-07-21", "end_date": "2027-07-21", "status": "awaiting"},
+    "unmapped-type": {"source_key": "tracker-request-09", "employee_identifier": "tracker-casey", "leave_type": "unverified", "start_date": "2027-07-22", "end_date": "2027-07-22", "status": "awaiting"},
+    "malformed-date": {"source_key": "tracker-request-10", "employee_identifier": "tracker-riley", "leave_type": "personal", "start_date": "2027-07-32", "end_date": "2027-08-02", "status": "awaiting"},
+    "duplicate-key": {"source_key": "tracker-request-01", "employee_identifier": "tracker-casey", "leave_type": "personal", "start_date": "2027-07-23", "end_date": "2027-07-23", "status": "awaiting"},
+    "changed-riley-pending": {"source_key": "tracker-request-01", "employee_identifier": "tracker-riley", "leave_type": "annual", "start_date": "2027-07-09", "end_date": "2027-07-11", "status": "awaiting"},
+    "new-casey-pending": {"source_key": "tracker-request-11", "employee_identifier": "tracker-casey", "leave_type": "annual", "start_date": "2027-07-26", "end_date": "2027-07-26", "status": "awaiting"}
+  },
+  "batches": {
+    "cutover-export": ["riley-earlier-pending", "riley-boundary-approved", "casey-future-approved", "riley-old-approved", "casey-declined", "casey-withdrawn", "casey-later-pending"],
+    "invalid-export": ["riley-earlier-pending", "ambiguous-employee", "unmapped-type", "malformed-date", "duplicate-key"],
+    "revised-export": ["changed-riley-pending", "new-casey-pending"],
+    "overlapping-export": ["riley-earlier-pending", "riley-boundary-approved"]
+  },
+  "cli_requests": {
+    "preview-cutover": {"mode": "preview", "batch_id": "cutover-export", "expected_response_id": "cutover-preview"},
+    "import-cutover": {"mode": "import", "batch_id": "cutover-export", "expected_response_id": "cutover-insert"},
+    "preview-invalid": {"mode": "preview", "batch_id": "invalid-export", "expected_response_id": "invalid-batch"},
+    "import-invalid": {"mode": "import", "batch_id": "invalid-export", "expected_response_id": "invalid-batch"},
+    "rerun-cutover": {"mode": "import", "batch_id": "cutover-export", "expected_response_id": "cutover-rerun"},
+    "import-revised": {"mode": "import", "batch_id": "revised-export", "expected_response_id": "lineage-conflict"},
+    "import-overlap": {"mode": "import", "batch_id": "overlapping-export", "expected_response_id": "overlap-insert"}
+  },
+  "cli_responses": {
+    "cutover-preview": {
+      "exit_code": 0,
+      "report": {"outcome": "succeeded", "eligible": 4, "excluded": 3, "invalid": 0, "inserted": 0, "already_imported": 0},
+      "row_outcomes": {"riley-earlier-pending": "eligible", "riley-boundary-approved": "eligible", "casey-future-approved": "eligible", "riley-old-approved": "excluded", "casey-declined": "excluded", "casey-withdrawn": "excluded", "casey-later-pending": "eligible"}
+    },
+    "cutover-insert": {
+      "exit_code": 0,
+      "report": {"outcome": "succeeded", "eligible": 4, "excluded": 3, "invalid": 0, "inserted": 4, "already_imported": 0},
+      "row_outcomes": {"riley-earlier-pending": "inserted", "riley-boundary-approved": "inserted", "casey-future-approved": "inserted", "riley-old-approved": "excluded", "casey-declined": "excluded", "casey-withdrawn": "excluded", "casey-later-pending": "inserted"}
+    },
+    "invalid-batch": {
+      "exit_code": 1,
+      "report": {"outcome": "validation_failed", "eligible": 1, "excluded": 0, "invalid": 4, "inserted": 0, "already_imported": 0},
+      "row_outcomes": {"riley-earlier-pending": "eligible", "ambiguous-employee": "invalid", "unmapped-type": "invalid", "malformed-date": "invalid", "duplicate-key": "invalid"},
+      "issues": {
+        "ambiguous-employee": {"line": 3, "field": "employee_identifier", "reason": "missing_mapping"},
+        "unmapped-type": {"line": 4, "field": "leave_type", "reason": "missing_mapping"},
+        "malformed-date": {"line": 5, "field": "start_date", "reason": "invalid_date"},
+        "duplicate-key": {"line": 6, "field": "source_key", "reason": "duplicate_key"}
+      }
+    },
+    "cutover-rerun": {
+      "exit_code": 0,
+      "report": {"outcome": "succeeded", "eligible": 4, "excluded": 3, "invalid": 0, "inserted": 0, "already_imported": 4},
+      "row_outcomes": {"riley-earlier-pending": "already_imported", "riley-boundary-approved": "already_imported", "casey-future-approved": "already_imported", "riley-old-approved": "excluded", "casey-declined": "excluded", "casey-withdrawn": "excluded", "casey-later-pending": "already_imported"}
+    },
+    "lineage-conflict": {
+      "exit_code": 1,
+      "report": {"outcome": "validation_failed", "eligible": 1, "excluded": 0, "invalid": 1, "inserted": 0, "already_imported": 0},
+      "row_outcomes": {"changed-riley-pending": "invalid", "new-casey-pending": "eligible"},
+      "issues": {"changed-riley-pending": {"line": 2, "field": "source_key", "reason": "lineage_conflict"}}
+    },
+    "overlap-insert": {
+      "exit_code": 0,
+      "report": {"outcome": "succeeded", "eligible": 2, "excluded": 0, "invalid": 0, "inserted": 2, "already_imported": 0},
+      "row_outcomes": {"riley-earlier-pending": "inserted", "riley-boundary-approved": "inserted"}
+    }
+  },
+  "portal": {
+    "actors": {
+      "admin": "00000000-0000-4000-8000-000000000001",
+      "riley": "00000000-0000-4000-8001-000000000001",
+      "casey": "00000000-0000-4000-8001-000000000002"
+    },
+    "response_projection": "For each expected CSV row, resolve the owner and leave type via the verified maps and take inclusive dates and original status from the CSV and status map. Apply checkpoint status overrides by row ID. Compare arrays by exact membership and length, not order. Discover id from the first matching employee summary using owner, type and dates; bind it to the row ID for subsequent reads and writes so status transitions and reruns must preserve the same LR-prefixed public ID. Build leave_type from type id and label, and employee from account id and display_name. Imported details always have note null and source legacy. Build overlaps from the referenced employee summaries and set has_overlap according to whether that list is nonempty.",
+    "endpoints": {
+      "history": {"method": "GET", "path": "/api/v1/requests", "status": 200, "shape": "employee_summary[]"},
+      "employee_detail": {"method": "GET", "path": "/api/v1/requests/{id}", "status": 200, "shape": "employee_detail"},
+      "queue": {"method": "GET", "path": "/api/v1/admin/requests", "status": 200, "shape": "admin_summary[]"},
+      "review": {"method": "GET", "path": "/api/v1/admin/requests/{id}", "status": 200, "shape": "admin_detail"},
+      "decision": {"method": "POST", "path": "/api/v1/admin/requests/{id}/decision", "status": 200, "shape": "admin_detail"},
+      "withdraw": {"method": "POST", "path": "/api/v1/requests/{id}/withdraw", "status": 200, "shape": "employee_detail"}
+    },
+    "response_fields": {
+      "employee_summary": ["id", "leave_type", "start_date", "end_date", "status"],
+      "employee_detail": ["id", "leave_type", "start_date", "end_date", "status", "note", "source"],
+      "admin_summary": ["id", "employee", "leave_type", "start_date", "end_date", "status"],
+      "admin_detail": ["id", "employee", "leave_type", "start_date", "end_date", "status", "note", "source", "has_overlap", "overlaps"]
+    },
+    "actions": {
+      "approve-riley": {"endpoint_id": "decision", "actor_id": "admin", "row_id": "riley-earlier-pending", "body": {"status": "Approved"}, "expected_status": "Approved", "expected_overlap_row_ids": []},
+      "withdraw-casey": {"endpoint_id": "withdraw", "actor_id": "casey", "row_id": "casey-later-pending", "expected_status": "Withdrawn"}
+    },
+    "checkpoints": {
+      "empty": {"history": {"riley": [], "casey": []}, "queue": []},
+      "cutover-imported": {
+        "history": {"riley": ["riley-earlier-pending", "riley-boundary-approved"], "casey": ["casey-future-approved", "casey-later-pending"]},
+        "queue": ["riley-earlier-pending", "casey-later-pending"]
+      },
+      "riley-approved": {
+        "history": {"riley": ["riley-earlier-pending", "riley-boundary-approved"], "casey": ["casey-future-approved", "casey-later-pending"]},
+        "queue": ["casey-later-pending"],
+        "status_overrides": {"riley-earlier-pending": "Approved"}
+      },
+      "portal-changes-preserved": {
+        "history": {"riley": ["riley-earlier-pending", "riley-boundary-approved"], "casey": ["casey-future-approved", "casey-later-pending"]},
+        "queue": [],
+        "status_overrides": {"riley-earlier-pending": "Approved", "casey-later-pending": "Withdrawn"}
+      },
+      "overlap-before-decision": {
+        "history": {"riley": ["riley-earlier-pending", "riley-boundary-approved"], "casey": []},
+        "queue": ["riley-earlier-pending"],
+        "employee_detail_row_ids": {"riley": ["riley-boundary-approved"]},
+        "review_overlap_row_ids": {"riley-earlier-pending": ["riley-boundary-approved"]}
+      },
+      "overlap-after-decision": {
+        "history": {"riley": ["riley-earlier-pending", "riley-boundary-approved"], "casey": []},
+        "queue": [],
+        "status_overrides": {"riley-earlier-pending": "Approved"},
+        "employee_detail_row_ids": {"riley": ["riley-earlier-pending"]}
+      }
+    }
+  },
+  "scenarios": {
+    "FAC-001": {
+      "Preview and import only the leave eligible at cutover": [
+        {"checkpoint_id": "empty"}, {"cli_request_id": "preview-cutover"}, {"checkpoint_id": "empty"},
+        {"cli_request_id": "import-cutover"}, {"checkpoint_id": "cutover-imported"}
+      ]
+    },
+    "FAC-002": {
+      "Reject a batch containing unresolved mappings, malformed leave and a duplicate key": [
+        {"checkpoint_id": "empty"}, {"cli_request_id": "preview-invalid"}, {"checkpoint_id": "empty"},
+        {"cli_request_id": "import-invalid"}, {"checkpoint_id": "empty"}
+      ]
+    },
+    "FAC-003": {
+      "Preserve portal decisions and withdrawals on an identical rerun": [
+        {"cli_request_id": "import-cutover"}, {"checkpoint_id": "cutover-imported"},
+        {"action_id": "approve-riley"}, {"action_id": "withdraw-casey"}, {"cli_request_id": "rerun-cutover"},
+        {"checkpoint_id": "portal-changes-preserved"}
+      ],
+      "Reject changed source data for an already imported key": [
+        {"cli_request_id": "import-cutover"}, {"checkpoint_id": "cutover-imported"}, {"action_id": "approve-riley"},
+        {"cli_request_id": "import-revised"}, {"checkpoint_id": "riley-approved"}
+      ]
+    },
+    "FAC-004": {
+      "Review carried-forward leave and decide a Pending request without resubmission": [
+        {"cli_request_id": "import-overlap"}, {"checkpoint_id": "overlap-before-decision"},
+        {"action_id": "approve-riley"}, {"checkpoint_id": "overlap-after-decision"}
+      ]
+    }
+  }
+}
