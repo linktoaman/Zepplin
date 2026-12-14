@@ -1,10 +1,11 @@
-"""Define shared database metadata and the audit record layout."""
+"""Define shared database metadata and table layouts."""
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
     Column,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Table,
+    Text,
     Uuid,
     func,
     text,
@@ -84,4 +86,62 @@ auth_rate_limit = Table(
     Column("bucket", String(64), primary_key=True),
     Column("attempts", Integer, nullable=False),
     Column("expires_at", BigInteger, nullable=False),
+)
+
+leave_types = Table(
+    "leave_types",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("label", String(128), nullable=False),
+    Column("active", Boolean, nullable=False, server_default=text("TRUE")),
+    CheckConstraint("length(trim(label)) BETWEEN 1 AND 128", name="label"),
+)
+
+leave_requests = Table(
+    "leave_requests",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("employee_id", Uuid, ForeignKey("account.id"), nullable=False),
+    Column(
+        "leave_type_id", Uuid, ForeignKey("leave_types.id"), nullable=False,
+    ),
+    Column("start_date", Date, nullable=False),
+    Column("end_date", Date, nullable=False),
+    Column("note", Text),
+    Column("status", String(16), nullable=False, server_default="Pending"),
+    Column(
+        "created_at", DateTime(timezone=True), nullable=False,
+        server_default=func.now(),
+    ),
+    Column(
+        "updated_at", DateTime(timezone=True), nullable=False,
+        server_default=func.now(),
+    ),
+    Column("source", String(16), nullable=False, server_default="native"),
+    CheckConstraint(
+        "start_date >= '0001-01-01' AND end_date <= '9999-12-31' "
+        "AND start_date <= end_date",
+        name="dates",
+    ),
+    CheckConstraint(
+        "date(start_date, '+0 days') IS start_date "
+        "AND date(end_date, '+0 days') IS end_date",
+        name="sqlite_calendar_dates",
+    ).ddl_if(dialect="sqlite"),
+    CheckConstraint(
+        "status IN ('Pending', 'Approved', 'Declined', 'Withdrawn')",
+        name="status",
+    ),
+    CheckConstraint("source IN ('native', 'legacy')", name="source"),
+    Index("ix_leave_requests_leave_type_id", "leave_type_id"),
+)
+Index(
+    "ix_leave_requests_employee_history", leave_requests.c.employee_id,
+    leave_requests.c.created_at.desc(), leave_requests.c.id.desc(),
+)
+_pending_only = leave_requests.c.status == "Pending"
+Index(
+    "ix_leave_requests_pending", leave_requests.c.created_at,
+    leave_requests.c.id, postgresql_where=_pending_only,
+    sqlite_where=_pending_only,
 )
