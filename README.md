@@ -56,12 +56,15 @@ Clients send the exact browser `Origin` on writes. Sign in at
 `POST /api/v1/auth/sign-in` with `identifier` and `password`, retain its session
 cookie, and use the returned `csrf_token` as `X-CSRF-Token` for authenticated
 writes. `GET /api/v1/auth/session` reloads identity and the CSRF token; sign-out
-revokes and clears the cookie. The account API under `/api/v1/admin/accounts`
-returns a setup link in create and reset responses only. Deliver each link
-privately to the intended employee. The React setup page strips the token
-fragment from the address bar before rendering, posts the token and new password,
-and leaves sign-in as a separate action. Never store a returned link, and do
-not automatically retry create, reset, or setup after an uncertain response.
+revokes and clears the cookie. In the portal, administrators open **Employee
+accounts** to create, reset, or disable an account. Create and reset show the
+returned setup link once; copy it for private delivery to the intended employee
+before hiding it or leaving the page. If a write outcome is uncertain, refresh
+the account list and deliberately reset the account if a replacement is needed.
+The setup page strips the token fragment from the address bar before rendering
+and returns employees to credential sign-in after they set their password.
+Never store a returned link, and do not automatically retry create, reset, or
+setup after an uncertain response.
 
 At ingress and in telemetry, disable request and response body capture and
 redact credential, cookie, `Set-Cookie`, and CSRF headers. Do not record query
