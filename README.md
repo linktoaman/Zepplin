@@ -153,3 +153,11 @@ platform secret store. Use the same image for the separate Alembic job, with
 only the migrator URL. Serve the application behind the platform's HTTPS ingress
 as one origin. Confirm the open provider, credential, retention, and operating
 decisions in `docs/ard.md` before launch.
+
+## Release verification
+
+Use the [release runbook](docs/release-runbook.md) for targeted account and
+session checks, disposable PostgreSQL test setup, evidence gates, and pending
+configuration decisions. The [infrastructure requirements](infra/README.md)
+describe the provider-dependent IaC scope. Persistent staging uses synthetic
+data only; never copy production records, credentials, or backups into staging.
