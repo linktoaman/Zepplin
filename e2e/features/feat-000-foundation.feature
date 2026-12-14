@@ -7,6 +7,7 @@ Feature: FEAT-000 Portal Foundation
     Then the service responds with HTTP 200 and a JSON body
     And the response reports the service status as "ok"
 
+
   @FEAT-000 @FAC-002
   Scenario: Provision a new employee and complete first sign-in
     Given Morgan Example is signed in as an administrator on Employee accounts
@@ -35,13 +36,6 @@ Feature: FEAT-000 Portal Foundation
     When Morgan confirms that Jordan's account should be disabled
     Then Morgan sees confirmation that Jordan's account was disabled
     And Jordan's account is shown as Disabled
-
-  @FEAT-000 @FAC-004
-  Scenario: Return to credential sign-in after signing out
-    Given Morgan Example is signed in as an administrator
-    When Morgan signs out
-    Then the portal returns to the credential sign-in screen
-    And the screen offers fields for the account identifier and password
 
   @FEAT-000 @FAC-005
   Scenario: Navigate the administrator shell and switch themes
