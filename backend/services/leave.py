@@ -25,7 +25,7 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings
-from sqlalchemy import Select, func, insert, literal, select, update
+from sqlalchemy import Select, and_, func, insert, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
@@ -33,7 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.db.audit import AuditEvent, append_audit_event
 from backend.db.connection import create_database_engine
-from backend.db.models import leave_requests, leave_types
+from backend.db.models import account, leave_requests, leave_types
 from backend.services.accounts import Account, SessionFactory
 
 LeaveStatus = Literal["Pending", "Approved", "Declined", "Withdrawn"]
@@ -158,6 +158,25 @@ class EmployeeRequestDetail(EmployeeRequestSummary):
     source: Literal["native", "legacy"]
 
 
+class RequestEmployee(BaseModel):
+    """Identify the employee in an administrative review."""
+
+    id: UUID
+    display_name: str
+
+
+class AdminRequestSummary(EmployeeRequestSummary):
+    """Include the employee's display identity in the Pending queue."""
+
+    employee: RequestEmployee
+
+
+class AdminRequestDetail(AdminRequestSummary, EmployeeRequestDetail):
+    """Include the live overlap summaries for an administrative review."""
+
+    overlaps: list[EmployeeRequestSummary]
+
+
 class LeaveError(Exception):
     """Carry safe failure details for translation by an API caller."""
 
@@ -181,7 +200,7 @@ async def list_active_leave_types(factory: SessionFactory) -> list[LeaveType]:
         return [LeaveType.model_validate(row) for row in result.mappings()]
 
 
-def _employee_requests(employee_id: UUID) -> Select:
+def _request_summaries() -> Select:
     columns = leave_requests.c
     catalog = leave_types.c
     return select(
@@ -189,17 +208,105 @@ def _employee_requests(employee_id: UUID) -> Select:
         columns.leave_type_id, catalog.label.label("leave_type_label"),
     ).join_from(
         leave_requests, leave_types, columns.leave_type_id == catalog.id,
-    ).where(columns.employee_id == employee_id)
+    )
+
+
+def _employee_requests(employee_id: UUID) -> Select:
+    return _request_summaries().where(
+        leave_requests.c.employee_id == employee_id,
+    )
+
+
+def _admin_requests() -> Select:
+    columns = leave_requests.c
+    return _request_summaries().join_from(
+        leave_requests, account, columns.employee_id == account.c.id,
+    ).add_columns(columns.employee_id, account.c.display_name)
+
+
+def _ordered_requests(statement: Select) -> Select:
+    return statement.order_by(
+        leave_requests.c.created_at.desc(), leave_requests.c.id.desc(),
+    )
+
+
+def _with_employee(row) -> dict:
+    return dict(row, employee=RequestEmployee(
+        id=row.employee_id,
+        display_name=row.display_name,
+    ))
+
+
+async def list_pending_requests(
+    factory: SessionFactory,
+) -> list[AdminRequestSummary]:
+    """Read the Pending queue with employee display identities."""
+    statement = _ordered_requests(_admin_requests().where(
+        leave_requests.c.status == "Pending",
+    ))
+    async with factory() as session:
+        result = await session.execute(statement)
+        return [
+            AdminRequestSummary.model_validate(_with_employee(row))
+            for row in result.mappings()
+        ]
+
+
+async def get_admin_request(
+    session: AsyncSession, request_id: UUID,
+) -> AdminRequestDetail:
+    """Read review details and eligible overlaps in one statement."""
+    columns = leave_requests.c
+    matching_requests = leave_requests.alias("matching_requests")
+    match = matching_requests.c
+    matching_types = leave_types.alias("matching_types")
+    match_fields = (
+        match.id, match.leave_type_id,
+        matching_types.c.label.label("leave_type_label"),
+        match.start_date, match.end_date, match.status,
+    )
+    statement = (
+        _admin_requests()
+        .outerjoin_from(leave_requests, matching_requests, and_(
+            columns.status == "Pending",
+            match.employee_id == columns.employee_id,
+            match.id != columns.id,
+            match.status.in_(("Pending", "Approved")),
+            match.start_date <= columns.end_date,
+            match.end_date >= columns.start_date,
+        ))
+        .outerjoin_from(
+            matching_requests, matching_types,
+            match.leave_type_id == matching_types.c.id,
+        )
+        .where(columns.id == request_id)
+        .add_columns(
+            columns.note, columns.source,
+            *(field.label(f"overlap_{field.key}") for field in match_fields),
+        )
+        .order_by(match.created_at.desc(), match.id.desc())
+    )
+    result = await session.execute(statement)
+    rows = result.mappings().all()
+    if not rows:
+        raise LeaveError(404, "not_found", "Request is unavailable.")
+
+    overlaps = [
+        EmployeeRequestSummary.model_validate({
+            field.key: row[f"overlap_{field.key}"] for field in match_fields
+        })
+        for row in rows if row["overlap_id"] is not None
+    ]
+    return AdminRequestDetail.model_validate(
+        dict(_with_employee(rows[0]), overlaps=overlaps),
+    )
 
 
 async def list_employee_requests(
     factory: SessionFactory, employee_id: UUID,
 ) -> list[EmployeeRequestSummary]:
     """Read the employee's summaries in descending creation and ID order."""
-    columns = leave_requests.c
-    statement = _employee_requests(employee_id).order_by(
-        columns.created_at.desc(), columns.id.desc(),
-    )
+    statement = _ordered_requests(_employee_requests(employee_id))
     async with factory() as session:
         result = await session.execute(statement)
         return [

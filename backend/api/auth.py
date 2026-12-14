@@ -118,6 +118,9 @@ async def require_admin(account: ActiveAccount) -> Account:
     return account
 
 
+Administrator = Annotated[Account, Depends(require_admin)]
+
+
 async def require_employee(account: ActiveAccount) -> Account:
     """Require an employee account for employee operations."""
     if account.role != "employee":
