@@ -20,6 +20,8 @@ export default defineConfig({
       cwd: '..',
       env: {
         AUTH_ORIGIN: frontendURL,
+        AUTH_SIGN_IN_IDENTIFIER_LIMIT: '100',
+        AUTH_SIGN_IN_SOURCE_LIMIT: '100',
         E2E_BACKEND_PORT: new URL(backendURL).port,
         E2E_INITIAL_PASSWORD: initialPassword,
       },
