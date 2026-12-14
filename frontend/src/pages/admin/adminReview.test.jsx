@@ -148,12 +148,16 @@ test('retries a failed detail read and distinguishes an unavailable ID', async (
 });
 
 /** Run f9b26515facd4af7b145ae0ab64c6935, TASK-002, AC-004: confirm once and refresh the queue. */
-test('keeps the confirmed outcome in detail and reloads the queue on return', async () => {
+/** FEAT-002, TASK-003, AC-005: post each decision status despite an overlap advisory. */
+test.each([
+  ['Approve request', 'Approved'],
+  ['Decline request', 'Declined'],
+])('shows %s as %s and reloads the queue on return', async (label, status) => {
   let current = pending;
   let finishDecision;
   const decide = jest.fn(() => new Promise((resolve) => {
     finishDecision = () => {
-      current = { ...pending, status: 'Approved' };
+      current = { ...pending, status };
       resolve(respond(200, current));
     };
   }));
@@ -163,7 +167,8 @@ test('keeps the confirmed outcome in detail and reloads the queue on return', as
   });
   await render(queueRoute);
   await click(host.querySelector('tbody a'));
-  await click(button('Approve request'));
+  expect(host.querySelector('.admin-overlap')).not.toBeNull();
+  await click(button(label));
   await click(button('Confirm'));
   expect(button('Working…').disabled).toBe(true);
   expect(button('Cancel').disabled).toBe(true);
@@ -174,13 +179,16 @@ test('keeps the confirmed outcome in detail and reloads the queue on return', as
   expect(host.querySelector('dialog[open]')).toBe(confirmation);
   expect(decide).toHaveBeenCalledTimes(1);
   expect(decide).toHaveBeenCalledWith(expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ status: 'Approved' }),
+    method: 'POST', body: JSON.stringify({ status }),
     headers: expect.objectContaining({ 'X-CSRF-Token': 'csrf' }),
   }));
   await act(async () => finishDecision());
   expect(window.location.pathname).toBe(detailRoute);
-  expect(host.querySelector('[role="status"]').textContent).toContain('Request approved.');
+  expect(host.querySelector('[role="status"]').textContent)
+    .toContain(`Request ${status.toLowerCase()}.`);
   expect(host.querySelector('[role="status"]').textContent).toContain('visible to the employee');
+  expect(host.querySelector('.request-reference .request-status').textContent).toBe(status);
+  expect(button('Approve request')).toBeUndefined();
   expect(button('Decline request')).toBeUndefined();
   expect(host.querySelector('.admin-overlap')).toBeNull();
   await click(host.querySelector('.request-back'));

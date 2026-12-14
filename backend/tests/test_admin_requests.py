@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import insert, select, update
+from sqlalchemy import insert, select
 
 from backend.api.admin_requests import DecisionInput, _public_detail
 from backend.db.models import account, audit_event, leave_requests, leave_types
@@ -22,6 +22,7 @@ from backend.tests.account_support import (
 )
 
 REQUESTS = "/api/v1/admin/requests"
+EMPLOYEE_REQUESTS = "/api/v1/requests"
 
 
 def _equal(actual: object, expected: object) -> None:
@@ -65,6 +66,8 @@ async def _seed_review(factory):
                   leave_type_id=other_type_id)
         await add(20, 12, 14)
         await add(10, 13, 14)
+        await add(25, 11, 11, "Approved")
+        await add(15, 9, 13, "Approved")
         await add(50, 10, 12, "Declined")
         await add(60, 10, 12, "Withdrawn")
         await add(70, 1, 9, "Approved")
@@ -117,9 +120,9 @@ def test_decision_input() -> None:
 
 
 def test_pending_queue_and_live_overlap(account_clients) -> None:
-    """Run f9b26515facd4af7b145ae0ab64c6935, TASK-001, AC-001.
+    """FEAT-002, TASK-003, AC-005 (also TASK-001, AC-001).
 
-    Check queue ordering, exact review fields, and inclusive live matches.
+    Verify inclusive overlap, exclusions, and live API reconciliation.
     """
     async def scenario() -> None:
         async with account_clients() as (admin, _, factory, _admin_id):
@@ -159,7 +162,9 @@ def test_pending_queue_and_live_overlap(account_clients) -> None:
                 "has_overlap": True,
                 "overlaps": [
                     summary(30, 8, 10, "Approved", legacy=True),
+                    summary(25, 11, 11, "Approved"),
                     summary(20, 12, 14),
+                    summary(15, 9, 13, "Approved"),
                 ],
             })
 
@@ -174,14 +179,20 @@ def test_pending_queue_and_live_overlap(account_clients) -> None:
                 "overlaps": [],
             })
 
-            async with factory.begin() as session:
-                await session.execute(update(leave_requests).where(
-                    leave_requests.c.id.in_((UUID(int=30), UUID(int=20))),
-                ).values(status="Declined"))
+            removed = await admin.post(
+                f"{REQUESTS}/{_reference(20)}/decision",
+                json={"status": "Declined"},
+            )
+            expect(removed, 200)
             refreshed = await admin.get(path)
             expect(refreshed, 200)
             _equal(refreshed.json(), detail | {
-                "has_overlap": False, "overlaps": [],
+                "has_overlap": True,
+                "overlaps": [
+                    summary(30, 8, 10, "Approved", legacy=True),
+                    summary(25, 11, 11, "Approved"),
+                    summary(15, 9, 13, "Approved"),
+                ],
             })
 
     run(scenario())
@@ -194,7 +205,7 @@ def test_pending_queue_and_live_overlap(account_clients) -> None:
 def test_one_committed_admin_decision(
     account_clients, status, action, other_status,
 ) -> None:
-    """Run f9b26515facd4af7b145ae0ab64c6935, TASK-001, AC-002.
+    """FEAT-002, TASK-003, AC-005 (also TASK-001, AC-002).
 
     Check decision access, validation, committed visibility, and one audit.
     """
@@ -271,5 +282,67 @@ def test_one_committed_admin_decision(
                     columns.actor_id, columns.action, columns.outcome,
                 ).where(columns.target_id == str(request_id)))
                 _equal(entries.all(), [(str(admin_id), action, "succeeded")])
+
+    run(scenario())
+
+
+@pytest.mark.parametrize("status", ["Approved", "Declined"])
+def test_same_day_overlap_is_advisory(account_clients, status: str) -> None:
+    """FEAT-002, TASK-003, AC-005: allow same-day submissions and decisions.
+
+    Re-read the detail after declining its only overlap to clear the flag.
+    """
+    async def scenario() -> None:
+        async with account_clients() as (admin, employee, factory, _):
+            created = await admin.post(ACCOUNTS, json=EMPLOYEE)
+            expect(created, 201)
+            password = token_urlsafe(24)
+            token = setup_token(created)
+            expect(await redeem(employee, token, password), 204)
+            signed_in = await sign_in(
+                employee, EMPLOYEE["employee_identifier"], password,
+            )
+            expect(signed_in, 200)
+            employee.headers["X-CSRF-Token"] = signed_in.json()["csrf_token"]
+            type_id = uuid4()
+            async with factory.begin() as session:
+                await session.execute(insert(leave_types).values(
+                    id=type_id, label="Annual",
+                ))
+
+            payload = {
+                "leave_type_id": str(type_id),
+                "start_date": "2028-05-10",
+                "end_date": "2028-05-10",
+            }
+            first = await employee.post(EMPLOYEE_REQUESTS, json=payload)
+            expect(first, 201)
+            second = await employee.post(EMPLOYEE_REQUESTS, json=payload)
+            expect(second, 201)
+            first_path = f"{REQUESTS}/{first.json()['id']}"
+            second_path = f"{REQUESTS}/{second.json()['id']}"
+            review = await admin.get(second_path)
+            expect(review, 200)
+            _equal(review.json()["has_overlap"], True)
+            _equal(review.json()["overlaps"], [{
+                "id": first.json()["id"],
+                "leave_type": {"id": str(type_id), "label": "Annual"},
+                "start_date": payload["start_date"],
+                "end_date": payload["end_date"],
+                "status": "Pending",
+            }])
+
+            decision_target = second_path if status == "Approved" else first_path
+            decided = await admin.post(
+                f"{decision_target}/decision", json={"status": status},
+            )
+            expect(decided, 200)
+            _equal(decided.json()["status"], status)
+            refreshed = await admin.get(second_path)
+            expect(refreshed, 200)
+            _equal(refreshed.json(), review.json() | {
+                "status": "Approved" if status == "Approved" else "Pending",
+                "has_overlap": False, "overlaps": [],
+            })
 
     run(scenario())

@@ -1,6 +1,7 @@
 """Provide isolated, same-origin account API clients."""
 
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from secrets import token_urlsafe
 
@@ -16,11 +17,12 @@ from backend.services.sessions import AuthSettings
 from backend.tests.account_support import ORIGIN, expect, sign_in
 
 
-@pytest.fixture
-def account_clients(tmp_path: Path):
+@pytest.fixture(scope="module")
+def account_client_context():
     """Create a context with admin and employee clients and database access."""
     @asynccontextmanager
     async def clients(
+        tmp_path: Path,
         database: DatabaseSettings | None = None,
         session_class: type[AsyncSession] = AsyncSession,
     ):
@@ -71,3 +73,9 @@ def account_clients(tmp_path: Path):
                 app.dependency_overrides.clear()
 
     return clients
+
+
+@pytest.fixture
+def account_clients(tmp_path: Path, account_client_context):
+    """Bind the API client context to an isolated per-test path."""
+    return partial(account_client_context, tmp_path)
