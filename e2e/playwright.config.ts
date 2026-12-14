@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { backendURL, frontendURL, initialPassword } from './support/settings';
+import { backendURL, cutoverURL, frontendURL, initialPassword } from './support/settings';
 
 export default defineConfig({
   testDir: './tests',
@@ -36,6 +36,20 @@ export default defineConfig({
       url: frontendURL,
       reuseExistingServer: false,
       timeout: 180000,
+    },
+    {
+      command: 'bash e2e/support/start-backend.sh cutover',
+      cwd: '..',
+      env: {
+        AUTH_ORIGIN: cutoverURL,
+        AUTH_SIGN_IN_IDENTIFIER_LIMIT: '100',
+        AUTH_SIGN_IN_SOURCE_LIMIT: '100',
+        E2E_BACKEND_PORT: new URL(cutoverURL).port,
+      },
+      url: `${cutoverURL}/api/health`,
+      reuseExistingServer: false,
+      timeout: 180000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
     },
   ],
 });
