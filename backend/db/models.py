@@ -145,3 +145,23 @@ Index(
     leave_requests.c.id, postgresql_where=_pending_only,
     sqlite_where=_pending_only,
 )
+
+import_lineage = Table(
+    "import_lineage",
+    metadata,
+    Column("source_namespace", String(255), primary_key=True),
+    Column("source_key", String(255), primary_key=True),
+    Column(
+        "request_id", Uuid, ForeignKey("leave_requests.id"),
+        nullable=False, unique=True,
+    ),
+    Column("source_digest", String(64), nullable=False),
+    CheckConstraint(
+        "length(trim(source_namespace)) BETWEEN 1 AND 255",
+        name="source_namespace",
+    ),
+    CheckConstraint(
+        "length(trim(source_key)) BETWEEN 1 AND 255", name="source_key",
+    ),
+    CheckConstraint("length(source_digest) = 64", name="source_digest"),
+)
