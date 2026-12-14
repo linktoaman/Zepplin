@@ -1,17 +1,15 @@
 """Expose employee account administration to the designated administrator."""
 
-from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from backend.api.auth import Database, Settings, VerifiedWrite, require_admin
+from backend.api.auth import Administrator, Database, Settings, VerifiedWrite
 from backend.services import accounts
 from backend.services.accounts import Account, AccountInput
 
 router = APIRouter(prefix="/api/v1/admin/accounts", tags=["accounts"])
-Administrator = Annotated[Account, Depends(require_admin)]
 
 
 class AccountResult(BaseModel):

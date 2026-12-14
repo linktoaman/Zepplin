@@ -1,0 +1,272 @@
+{
+  "scenario_isolation": "Start each scenario independently with all listed accounts and leave types but only the requests in that scenario's request_ids. Match the scenario by its FAC tag and exact Gherkin title. The seed contains no credentials. Transitions are actions within a scenario, not extra initial records.",
+  "response_composition": "Use summary for queue rows and detail for the no-overlap baseline. For a reviewed request, populate overlaps from expected_overlap_request_ids using each referenced summary without employee, and set has_overlap according to whether the list is nonempty. For a Pending match, this relationship is reciprocal if that match is opened. Expected queue IDs describe membership, not ordering. A terminal status changes the reviewed detail's status and leaves overlaps empty and has_overlap false.",
+  "accounts": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "employee_identifier": "SYNTH-MORGAN",
+      "display_name": "Morgan Example",
+      "role": "admin",
+      "active": true
+    },
+    {
+      "id": "00000000-0000-4000-8001-000000000001",
+      "employee_identifier": "SYNTH-RILEY",
+      "display_name": "Riley Example",
+      "role": "employee",
+      "active": true
+    },
+    {
+      "id": "00000000-0000-4000-8001-000000000002",
+      "employee_identifier": "SYNTH-CASEY",
+      "display_name": "Casey Example",
+      "role": "employee",
+      "active": true
+    }
+  ],
+  "leave_types": [
+    {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual", "active": true},
+    {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal", "active": true}
+  ],
+  "requests": [
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000021",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000021",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-07-12", "end_date": "2027-07-14", "status": "Pending"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000021",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000011", "label": "Annual"},
+        "start_date": "2027-07-12", "end_date": "2027-07-14", "status": "Pending",
+        "note": "Family visit", "source": "native", "has_overlap": false, "overlaps": []
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000022",
+      "employee_id": "00000000-0000-4000-8001-000000000002",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000022",
+        "employee": {"id": "00000000-0000-4000-8001-000000000002", "display_name": "Casey Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-12", "status": "Pending"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000022",
+        "employee": {"id": "00000000-0000-4000-8001-000000000002", "display_name": "Casey Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-12", "status": "Pending",
+        "note": null, "source": "native", "has_overlap": false, "overlaps": []
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000023",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000023",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-14", "end_date": "2027-07-16", "status": "Pending"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000023",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-14", "end_date": "2027-07-16", "status": "Pending",
+        "note": "Personal plans", "source": "native", "has_overlap": false, "overlaps": []
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000024",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000024",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-10", "end_date": "2027-07-12", "status": "Approved"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000024",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-10", "end_date": "2027-07-12", "status": "Approved",
+        "note": "Personal appointment", "source": "native", "has_overlap": false, "overlaps": []
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000025",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000025",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-14", "end_date": "2027-07-15", "status": "Approved"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000025",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-14", "end_date": "2027-07-15", "status": "Approved",
+        "note": "Family commitment", "source": "legacy", "has_overlap": false, "overlaps": []
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000026",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000026",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-14", "status": "Declined"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000026",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-14", "status": "Declined",
+        "note": "Short break", "source": "native", "has_overlap": false, "overlaps": []
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000027",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000027",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-14", "status": "Withdrawn"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000027",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-12", "end_date": "2027-07-14", "status": "Withdrawn",
+        "note": "Plans changed", "source": "native", "has_overlap": false, "overlaps": []
+      }
+    },
+    {
+      "id": "LR-00000000-0000-4000-8002-000000000028",
+      "employee_id": "00000000-0000-4000-8001-000000000001",
+      "summary": {
+        "id": "LR-00000000-0000-4000-8002-000000000028",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-15", "end_date": "2027-07-16", "status": "Approved"
+      },
+      "detail": {
+        "id": "LR-00000000-0000-4000-8002-000000000028",
+        "employee": {"id": "00000000-0000-4000-8001-000000000001", "display_name": "Riley Example"},
+        "leave_type": {"id": "00000000-0000-4000-8001-000000000012", "label": "Personal"},
+        "start_date": "2027-07-15", "end_date": "2027-07-16", "status": "Approved",
+        "note": "Family outing", "source": "native", "has_overlap": false, "overlaps": []
+      }
+    }
+  ],
+  "scenarios": {
+    "FAC-001": {
+      "Review pending requests from both employees": {
+        "request_ids": [
+          "LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000022",
+          "LR-00000000-0000-4000-8002-000000000028", "LR-00000000-0000-4000-8002-000000000026",
+          "LR-00000000-0000-4000-8002-000000000027"
+        ],
+        "expected_pending_request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000022"]
+      },
+      "Show an empty queue when no leave is pending": {
+        "request_ids": [
+          "LR-00000000-0000-4000-8002-000000000028", "LR-00000000-0000-4000-8002-000000000026",
+          "LR-00000000-0000-4000-8002-000000000027"
+        ],
+        "expected_pending_request_ids": []
+      }
+    },
+    "FAC-002": {
+      "Warn about a shared boundary with pending leave without blocking approval": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000023"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": ["LR-00000000-0000-4000-8002-000000000023"],
+        "decision": {"status": "Approved", "confirm": true},
+        "expected_status_after": "Approved",
+        "expected_pending_request_ids_after": ["LR-00000000-0000-4000-8002-000000000023"]
+      },
+      "Warn about a shared boundary with approved leave": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000024"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": ["LR-00000000-0000-4000-8002-000000000024"]
+      },
+      "Warn about a shared boundary with migrated approved leave": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000025"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": ["LR-00000000-0000-4000-8002-000000000025"]
+      }
+    },
+    "FAC-003": {
+      "Ignore leave for a different employee on a shared date": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000022"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": []
+      },
+      "Ignore declined leave on the same dates": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000026"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": []
+      },
+      "Ignore withdrawn leave on the same dates": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000027"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": []
+      },
+      "Ignore approved leave with no shared date": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000028"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": []
+      },
+      "Do not count a request as overlapping itself": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "expected_overlap_request_ids": []
+      }
+    },
+    "FAC-004": {
+      "Cancel a decision and leave the request pending": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "decision": {"status": "Approved", "confirm": false},
+        "expected_status_after": "Pending",
+        "expected_pending_request_ids_after": ["LR-00000000-0000-4000-8002-000000000021"]
+      },
+      "Save an approval and show it to the employee": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000022"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "decision": {"status": "Approved", "confirm": true},
+        "expected_status_after": "Approved",
+        "expected_employee_status_after": "Approved",
+        "expected_pending_request_ids_after": ["LR-00000000-0000-4000-8002-000000000022"]
+      },
+      "Save a decline and show it to the employee": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021", "LR-00000000-0000-4000-8002-000000000022"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000022",
+        "decision": {"status": "Declined", "confirm": true},
+        "expected_status_after": "Declined",
+        "expected_employee_status_after": "Declined",
+        "expected_pending_request_ids_after": ["LR-00000000-0000-4000-8002-000000000021"]
+      }
+    },
+    "FAC-005": {
+      "Keep a withdrawal when an open review attempts a decision": {
+        "request_ids": ["LR-00000000-0000-4000-8002-000000000021"],
+        "review_request_id": "LR-00000000-0000-4000-8002-000000000021",
+        "status_after_employee_withdraws": "Withdrawn",
+        "decision": {"status": "Approved", "confirm": true},
+        "expected_decision_response_status": 409,
+        "expected_status_after": "Withdrawn",
+        "expected_decisions_available_after": false,
+        "expected_pending_request_ids_after": []
+      }
+    }
+  }
+}

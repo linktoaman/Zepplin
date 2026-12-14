@@ -57,6 +57,29 @@ mutation denial, reset/disable/sign-out revocation, disabled sign-in, credential
 redaction, same-origin and session-bound CSRF validation, and secure cookie
 issuance and removal. Test data and lifetimes are not production policy.
 
+## Review API release gate
+
+Use `backend/tests/test_admin_requests.py` for the review contract and
+`backend/tests/test_request_transition_races.py` for withdrawal versus admin
+decision, competing admin outcomes, and simultaneous duplicate approvals. For
+race evidence, inject the temporary owner URL as
+`ZEPPLIN_TEST_REVIEW_POSTGRES_URL`, using a separate,
+fresh, empty `zepplin_test_*` database and the group roles described above.
+The owner must be able to assume `zepplin_service` for the competing writes.
+Do not reuse databases for other suites, staging, or production. From
+`backend/`, run all three cases in one invocation:
+
+```sh
+pytest -rP tests/test_request_transition_races.py
+```
+
+Require a successful exit and retain only the three `REVIEW_RACE_EVIDENCE`
+JSON records in the restricted release evidence. Expect one record each for
+`withdraw-vs-approve`, `decline-vs-approve`, and `approve-vs-approve`, with
+the winning status, losing HTTP status `409`, and committed transition audit
+count `1`. The cases are not collected without the review PostgreSQL URL.
+Missing records, failed cases, or a SQLite-only run leave this gate open.
+
 ## Operator observability
 
 At the app, ingress, database tooling, and operator layers, use structured
@@ -73,19 +96,26 @@ route, and the technical operator's receipt and acknowledgement. Verify
 escalation as agreed in ARC-OQ-007; a dashboard screenshot alone does not prove
 delivery.
 
-## Combined FEAT-001/002 staging load gate
+## FEAT-000 mixed staging workload
 
 When submit, view and decision are implemented, use 20 concurrent authenticated
 users with a valid role mix and synthetic records on persistent staging. Measure
 elapsed time at the caller from sending each API request to completion. Count
 every attempt in the denominator: the aggregate number of correct, successful
-submit/view/decision calls completing in at most one second divided by all
-attempts must be **at least 95%**. Include failures, timeouts and wrong business
-outcomes as failures, not fast successes. Report overall and per-operation
-attempt counts, successful latency p50/p95/p99, and error counts/rates with
-timeout counts. Retain scenario revision, data volume, role/operation mix,
-duration, warm-up policy and caller location. Agree workload and error handling
-details under ARC-OQ-007 before running; do not count placeholder routes.
+submit/view/review/decision calls completing in at most one second divided by
+all attempts must be **at least 95%**. Mix employee submit/list/detail with
+administrator queue (`GET /api/v1/admin/requests`), review detail
+(`GET /api/v1/admin/requests/{id}`), and approval and decline decisions
+(`POST /api/v1/admin/requests/{id}/decision`). Use real authorized sessions
+and a supply of distinct Pending requests so both decision outcomes can be
+checked. Include failures, timeouts, and wrong business outcomes as failures,
+not fast successes. Record attempt counts, error counts, error rates
+(errors / attempts), timeout counts, and successful latency p50/p95/p99 both
+overall and for each operation, with queue, detail review, approval, and
+decline reported separately. Retain scenario revision, data volume,
+role/operation mix, duration, warm-up policy and caller location. Agree workload
+and error handling details under ARC-OQ-007 before running; do not count
+placeholder routes or sign off without recorded staging results.
 
 ## Restore and rollback rehearsals
 
