@@ -70,6 +70,9 @@ test('requires credentials and keeps employees out of the admin view', async () 
     if (path.endsWith('/session')) {
       return respond(401, { message: 'Sign in required.' });
     }
+    if (path === '/api/v1/requests') {
+      return respond(200, []);
+    }
     return respond(200, { account: employee, csrf_token: csrfToken });
   });
 
@@ -86,7 +89,7 @@ test('requires credentials and keeps employees out of the admin view', async () 
   expect(host.querySelector('nav [aria-current="page"]').textContent).toBe('My requests');
   expect(host.querySelector('nav').textContent).toContain('Apply for leave');
   expect(host.querySelector('nav').textContent).not.toContain('Employee accounts');
-  expect(globalThis.fetch).toHaveBeenLastCalledWith('/api/v1/auth/sign-in', expect.objectContaining({
+  expect(globalThis.fetch).toHaveBeenCalledWith('/api/v1/auth/sign-in', expect.objectContaining({
     credentials: 'same-origin',
     body: JSON.stringify({ identifier: employee.employee_identifier, password: 'example employee password' }),
   }));
@@ -152,7 +155,8 @@ test('admin manages accounts with confirmation and only displays a returned link
 /** Run 57b5462fc2b749359cd3a0d23eab3fbf, TASK-003, AC-006: theme changes and sign-out clears protected content. */
 test('switches the theme and returns to credential sign-in after sign-out', async () => {
   globalThis.fetch.mockImplementation(async (path) => (path.endsWith('/session')
-    ? respond(200, { account: employee, csrf_token: csrfToken }) : respond(204)));
+    ? respond(200, { account: employee, csrf_token: csrfToken })
+    : path === '/api/v1/requests' ? respond(200, []) : respond(204)));
   await mount('/requests');
 
   await click(button('Dark theme'));
