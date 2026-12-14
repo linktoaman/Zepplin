@@ -52,7 +52,7 @@ export function scenarioSeed(fac: Fac) {
   };
 }
 
-function database(action: 'seed' | 'clean' | 'decide' | 'pending', data: object) {
+export function database(action: 'seed' | 'clean' | 'decide' | 'pending', data: object) {
   const databasePath = readFileSync(resolve(e2e, '.tmp/database-path'), 'utf8').trim();
   const env = { ...process.env, DATABASE_SQLITE_PATH: databasePath, DATABASE_URL: '',
     DATABASE_MIGRATION_URL: '', E2E_INITIAL_PASSWORD: initialPassword, PYTHONDONTWRITEBYTECODE: '1' };
@@ -77,7 +77,7 @@ export const test = base.extend<{ leave: ReturnType<typeof scenarioSeed> }>({
 });
 
 const calendar = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
-function formattedDates({ start_date, end_date }: LeaveDates) {
+export function formattedDates({ start_date, end_date }: LeaveDates) {
   const start = calendar.format(new Date(`${start_date}T00:00:00Z`));
   return start_date === end_date ? start : `${start} – ${calendar.format(new Date(`${end_date}T00:00:00Z`))}`;
 }
